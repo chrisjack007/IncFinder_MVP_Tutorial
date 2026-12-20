@@ -1,5 +1,4 @@
 """Isolated miniature distributions. The real review pin and external assets stay untouched."""  # 在隔离小目录中模拟分发，真实资产和校验常量保持原样。
-import hashlib  # 按 Git 对象格式计算模拟源码的标识。
 import itertools  # 组合配置选择、离线策略和检查标志。
 import json  # 把测试用的清单字典编码成文件。
 import os  # 控制权限、链接和文件描述符等底层条件。
@@ -70,7 +69,7 @@ def result(*args, code=0):  # 一次调用必须能对应到唯一新增的登�
 
 # 用途　建立本机隔离的安装测试环境
 # 参数　tmp_path 为独立临时目录，monkeypatch 管理临时替换
-# 返回与影响　返回含 work、source、blobs、plan 和 pin 的对象，测试结束后还原补丁
+# 返回与影响　返回含 work、source、blobs、plan、assets 和 pin 的对象，结束后还原补丁
 # 上下游　pytest → 微型清单与离线来源 → 各安装用例
 # 例子与预期　tiny.source 下含 13 件合成外部文件，默认不允许联网。
 @pytest.fixture  # 每项测试独享一套合成资产及可还原的运行条件。
@@ -84,47 +83,48 @@ def tiny(tmp_path, monkeypatch):  # 以极小字节串替代模型，保留正�
     monkeypatch.setattr(c, "CFG", work / "config")  # 同时调整配置基准，避免一部分读取仍指向原工程。
     monkeypatch.chdir(tmp_path)  # 启动目录与工程根不同，便于检查相对路径解析。
     monkeypatch.setattr(transfer, "_open", lambda *a: pytest.fail("unexpected network request"))  # 未专门设置回环服务时，任何下载尝试都应使测试失败。
-    manifest = c.read_json(c.CFG / "model_delivery.json")  # 读取分发关系，保留各文件的来源及卷次。
-    assets = c.read_json(c.CFG / "assets.json")  # 读取运行资产清单，随后与分发清单同步修改。
+    manifest = c.read_json(c.CFG / "model_delivery.json")  # 保留三类来源和原 RF 卷次，用本地短串模拟每份文件。
+    assets = c.read_json(c.CFG / "assets.json")  # 从资产表取相对路径，避免按分发对象的键序匹配。
+    # 所有材料只含合成短串，仅 RF 的 23 个附件可交给回环服务。
     blobs = {}  # 按文件名保存将来可由本地服务返回的内容。
-    for src in manifest["sources"]:  # 为每个模拟来源提供仅在该用例内有效的使用条件。
-        src.update(usage_status="approved", usage_evidence=["synthetic-fixture-only"],  # 只给合成材料设定可使用和对应的虚拟依据。
-                   scope="test bytes only")  # 明确此状态不适用于任何真实模型。
-    for row in manifest["files"]:  # 逐个构造分发清单中列出的外部文件。
-        name = row["source_path"]  # 采用来源端的名称，便于模拟远程请求。
+    multipart = manifest["sources"]["rf"]["multipart"]  # 只替换第二阶段权重的分卷尺寸和摘要序列。
+    part_size = len(b"stage2.joblib.part-001") * 2  # 名称占 22 字节，常规卷用两份名称凑成 44 字节。
+    monkeypatch.setattr(c, "PART_BYTES", part_size)  # 仅在此夹具内同步模拟卷长校验常量。
+    multipart.update(part_bytes=part_size, sha256=[])  # 清空原摘要，为从第 1 卷顺序追加做准备。
+    for row in assets["files"]:  # 每条资产记录按原路径分别构造。
+        if row["path"] == "config/thresholds.tsv":  # 工程自带阈值不属于外部材料。
+            continue  # 保留阈值的原字节和原摘要。
+        path = source / row["path"]  # 在独立离线树内还原模型与源码目录布局。
+        name = path.name  # 取最末段文件名识别两份 RF 和普通材料。
         body = ("test-only/" + name).encode()  # 普通文件用可辨认的名称生成唯一的小型内容。
-        if "parts" in row:  # 分卷目标还要校验逐卷内容与合并结果。
+        if name == multipart["file"]:  # 仅被分卷规则指定的整件需要逐段合成。
             body = b""  # 从空串开始按卷次拼接第二阶段权重替身。
-            for part in row["parts"]:  # 保留原清单的分卷个数和顺序。
-                chunk = part["name"].encode() * 2  # 卷名重复两次即可模拟有独立长度和校验值的分块。
-                blobs[part["name"]] = chunk  # 用单卷名称索引实际传输的负载。
-                part.update(sha256=c.digest(chunk), size_bytes=len(chunk))  # 每卷都要登记自己的测试长度和摘要。
+            for ordinal in range(1, 23):  # 按照实际附件编号从 1 排到 22。
+                part_name = f"{name}.part-{ordinal:03d}"  # 用三位编号关联请求文件名及摘要位置。
+                chunk = part_name.encode() * (2 if ordinal < 22 else 1)  # 前 21 卷各 44 字节，末卷缩为 22 字节，合计 946 字节。
+                blobs[part_name] = chunk  # 保留回环服务按附件名应答所需的内容。
+                multipart["sha256"].append(c.digest(chunk))  # 用本卷的独立摘要核验完整接收，避免和整件混淆。
                 body += chunk  # 累加形成最终目标的整件原始字节。
-        else:  # 整件下载不需要分卷合并。
+        elif name == "stage1.joblib":  # 第一阶段权重只有一个附件，另两类来源均不提供下载。
             blobs[name] = body  # 以原始名称登记单次响应内容。
-        path = source / row["path"]  # 按部署相对路径放置完整的离线文件。
         path.parent.mkdir(parents=True, exist_ok=True)  # 为三类外部资产分别备好子目录。
         path.write_bytes(body)  # 离线导入读取整件，分卷仅用于传输场景。
-        for copy in [row, *assets["files"], *manifest["source_mapping"]["files"]]:  # 同步分发记录、运行清单和四件源码的映射。
-            if copy["path"] == row["path"]:  # 按相对路径精确定位同一个目标。
-                copy.update(size_bytes=len(body), sha256=c.digest(body))  # 让大小和摘要都对应刚写入的测试文件。
-                if "git_blob" in copy:  # 源码映射还包含 Git 对象身份。
-                    copy["git_blob"] = hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()  # 将含长度与空字节的对象头和内容一起送入 SHA-1。
-    put(c.CFG / "assets.json", assets)  # 先落盘资产清单，再把它的实际摘要写入分发定义。
-    manifest["assets_sha256"] = c.sha(c.CFG / "assets.json")  # 绑定测试资产文件本身，保留清单之间的关联校验。
-    monkeypatch.setattr(c, "MANIFEST", manifest["assets_sha256"])  # 仅在当前测试中改用这份合成清单的预期值。
+        row.update(size_bytes=len(body), sha256=c.digest(body))  # 记录离线整件的实际大小与摘要，便于对照网络合并结果。
 
     # 用途　刷新临时分发文件及其预期摘要
-    # 参数　无显式参数，使用外层 manifest 与 monkeypatch
-    # 返回与影响　改写测试目录内的分发清单和进程内校验值
+    # 参数　无显式参数，使用外层 assets、manifest 和 monkeypatch
+    # 返回与影响　改写隔离工程的资产表、分发清单及进程内校验值
     # 上下游　测试修改 plan → pin → 深层字段检查
     # 例子与预期　tiny.pin() 后若映射仍不合法，安装应由内容检查拒绝。
     def pin():  # 让后续测试能有意修改某条规则并单独核其语义。
+        put(c.CFG / "assets.json", assets)  # 把本例调整后的资产元数据写入隔离工程。
+        manifest["assets_sha256"] = c.sha(c.CFG / "assets.json")  # 用落盘字节计算分发定义要引用的资产表摘要。
+        monkeypatch.setattr(c, "MANIFEST", manifest["assets_sha256"])  # 同步临时核验基准，让测试能进入结构和内容检查。
         put(c.CFG / "model_delivery.json", manifest)  # 将当前字典保存为测试用分发定义。
         monkeypatch.setattr(c, "DELIVERY", c.sha(c.CFG / "model_delivery.json"))  # 同步重算预期摘要，让内容错误不被外层字节检查提前截住。
 
     pin()  # 初次完成模拟分发与运行资产的绑定。
-    return SimpleNamespace(work=work, source=source, blobs=blobs, plan=manifest, pin=pin)  # 把测试输入和更新入口作为一组命名属性返回。
+    return SimpleNamespace(work=work, source=source, blobs=blobs, plan=manifest, assets=assets, pin=pin)  # 同时交出两份定义及重算入口，便于测试单独改变某条规则。
 
 
 # 用途　模拟本机已有合格模型
@@ -148,13 +148,13 @@ def assert_active(cfg=None):  # 检查业务在实际载入前能否取得全套
 
 
 # 用途　验证命令合法性、字节流向和副作用
-# 参数　tiny 为合成环境，explicit 控制配置，offline 取三态，check 控制只读检查
+# 参数　tiny 提供模拟材料，explicit、offline、check 构成三维组合，capsys 捕获输出
 # 返回与影响　无返回值，核查退出码、快照或安装回执
 # 上下游　pytest 参数矩阵 → 入口解析 → 安装或只读分支
 # 例子与预期　带目录离线与检查同时指定时退出 2，不产生新文件。
 @pytest.mark.parametrize("explicit,offline,check", list(itertools.product(  # 将三个开关维度做笛卡尔积。
     (False, True), ("absent", "bare", "directory"), (False, True))))  # 显式配置两态乘离线三态再乘检查两态，共 12 格。
-def test_matrix(tiny, explicit, offline, check):  # 用同一套材料核对所有参数组合。
+def test_matrix(tiny, explicit, offline, check, capsys):  # 读取终端诊断，区分只读未就绪和参数互斥。
     put(Path("settings.json"), {})  # 显式空配置也使用工程内默认的三目录。
     if offline != "directory" or check:  # 仅异址导入的正常安装场景需要空目标。
         populate(tiny.source)  # 其余场景已有文件，避免触发外部传输。
@@ -166,12 +166,14 @@ def test_matrix(tiny, explicit, offline, check):  # 用同一套材料核对所�
         args += ["--check"]  # 为当前参数组合追加只读选项。
         old = snapshot(c.ROOT)  # 保存调用前目标树状态。
         if offline == "absent":  # 仅无离线参数的检查合法。
-            assert mi.main(args) == 0  # 合成材料已齐，纯检查可成功。
+            assert mi.main(args) == 1  # 虽然文件已齐，尚未登记的纯检查仍须返回 1。
+            report = capsys.readouterr().out  # 单独截取这一次只读调用的标准输出。
+            assert "registration=unregistered" in report and "readiness=not_ready" in report  # 核对未登记与未就绪两个维度，避免只从退出码猜原因。
         else:  # 另两种离线形态均与检查冲突。
             with pytest.raises(SystemExit) as error:  # 参数校验失败直接退出，无安装回执可读。
                 mi.main(args)  # 将互斥组合交给真实解析器。
             assert error.value.code == 2  # 核对参数错误的退出码。
-        assert snapshot(c.ROOT) == old  # 检查成功或冲突均不得改变工程。
+        assert snapshot(c.ROOT) == old  # 未登记和参数冲突都不得改变工程快照。
     else:  # 非检查组合分别进入实际安装流程。
         receipt = result(*args)  # 提取新产生的安装回执。
         assert receipt["offline_state"] == offline  # 核对未指定、原地和目录三态。
@@ -180,45 +182,44 @@ def test_matrix(tiny, explicit, offline, check):  # 用同一套材料核对所�
                                         "absent": "online"}[offline]  # 即使目标已齐，默认策略名称仍为在线。
         assert not receipt["network_bytes"]  # 三种策略在此材料下都无需联网。
         assert (receipt["copied_bytes"] > 0) == (offline == "directory")  # 只有异址且目标为空时应发生复制。
-        assert len(receipt["items"]) == 14  # 13 件外部文件加项目阈值全部入账。
+        assert len(receipt["items"]) == 14 and receipt["schema"] == 2  # 阈值加 13 个外部文件一共 14 项，另核回执自己的格式号。
+        assert receipt["access"] == dict.fromkeys(("ntv3", "vendor", "rf"), "not_attempted")  # 这组本地材料下，三类来源都未实际发出网络请求。
         assert_active()  # 再从业务端核算两阶段的可用项数。
     assert source == snapshot(tiny.source)  # 无论参数组合如何，来源树必须原样保留。
 
 
-# 用途　区分使用权和再分发权
-# 参数　tiny 为模拟材料，usage 和 redistribution 为各自状态
-# 返回与影响　无返回值，核对本地登记与加载前检查
-# 上下游　组合状态 → 原地登记 → 业务准入
-# 例子与预期　使用获准而再分发禁止时，本地登记仍可成功。
-@pytest.mark.parametrize("usage,redistribution", list(itertools.product(  # 将使用与再分发状态作为两个独立变量。
-    ("pending", "approved", "blocked"), repeat=2)))  # 各取三种值，共九种组合。
-def test_rights(tiny, usage, redistribution):  # 检验本地使用条件不会被再分发状态替代。
+# 用途　识别已不再需要的旧字段
+# 参数　tiny 为临时环境，key 与 value 为本次错误字段及其值
+# 返回与影响　无返回值，断言安装和加载前校验均拒绝
+# 上下游　参数样本 → 修改模拟清单 → 安装与业务双重检查
+# 例子与预期　在来源内写入 usage_status 即使值为 approved 也会触发格式错误。
+@pytest.mark.parametrize("key,value", [  # 逐个向有效清单注入一项冗余字段。
+    ("policy_version", 1), ("redistribute", False), ("files", []),  # 模拟过时的政策版本、再分发标志和重复文件表。
+    ("software_compat", {}), ("source_mapping", {}), ("model_version", "test"),  # 检查兼容性、映射或模型版本被重复声明的情形。
+    ("usage_policy", {}), ("source_id", "vendor"), ("usage_status", "approved"),  # 来源键已标明身份，旧政策及个人审批值也不能写入。
+])  # 九个样例彼此独立，便于定位未被拒绝的键。
+def test_reject_redundant_fields(tiny, key, value):  # 检查安装与业务加载两个入口对多余字段的处理。
     populate(tiny.source)  # 保证缺件不会影响此次判定。
-    src = tiny.plan["sources"][1]  # 选取第二个模拟来源独立改变其资格。
-    for key, state in (("usage", usage), ("redistribution", redistribution)):  # 分别设置两类状态和对应证据。
-        src[key + "_status"] = state  # 保持四字段命名与分发清单一致。
-        src[key + "_evidence"] = None if state == "pending" else ["synthetic-only"]  # 待核项留空，其余仅引用测试专用说明。
+    target = tiny.plan["sources"]["vendor"] if key in ("usage_policy", "source_id", "usage_status") else tiny.plan  # 区分来源内部字段与分发顶层字段的插入位置。
+    target[key] = value  # 一次只改变一个键，保留原有合法字段。
     tiny.pin()  # 更新模拟定义及对应校验值。
-    status = 0 if usage == "approved" else 1  # 本地使用只在明确获准时放行。
-    rec = result("--offline", code=status)  # 原地核验，无下载或材料转交。
-    assert rec["licence"]["sources"][1] == src  # 核对回执完整保留被测来源的两类依据。
-    if not status:  # 使用条件满足时检查业务端。
-        assert_active()  # 两阶段均能取得相应资产条目。
-    else:  # 缺证和禁止使用都要阻断。
-        with pytest.raises(c.Error, match="Usage"):  # 要求失败信息与使用资格相关。
-            c.verified_assets({}, "predict")  # 即便只进入预测前检查也不能绕过。
+    rec = result("--offline", code=1)  # 以原地复用排除网络失败的干扰。
+    assert rec["phase"] == "setup" and not rec["activated"]  # 格式冲突必须在准备阶段停止，不能启用。
+    with pytest.raises(c.Error):  # 即使文件存在，业务校验仍须抛出可识别的错误。
+        c.verified_assets({}, "predict")  # 只调用预测前检查，不实际反序列化权重。
 
 
-# 用途　检查已判定状态的证据有效性
-# 参数　tiny 为模拟环境，bad 为无效的依据字段
-# 返回与影响　无返回值，要求配置阶段失败
-# 上下游　伪造依据 → 重算清单 → 入口校验
-# 例子与预期　证据为仅含空白的列表时退出 1。
-@pytest.mark.parametrize("bad", [None, "", ["  "], [], ["good", None]])  # 枚举缺失、空值、空白及混合非法证据。
-def test_evidence(tiny, bad):  # 避免只凭 approved 字样放行。
-    tiny.plan["sources"][0]["usage_evidence"] = bad  # 替换首个来源的使用证据。
-    tiny.pin()  # 让分发文件摘要与错误字段同时生效。
-    assert result(code=1)["phase"] == "setup"  # 在任何传输尝试前拒绝。
+# 用途　阻止把个人许可信息写成程序配置
+# 参数　tiny 为隔离工程，key 指定不应收取的配置项
+# 返回与影响　无返回值，检查失败阶段及回执中是否泄漏模拟内容
+# 上下游　模拟本机配置 → 安装入口 → 失败记录检查
+# 例子与预期　若 local.json 额外包含 token，则停止准备且不把测试值写入回执。
+@pytest.mark.parametrize("key", ["usage_evidence", "usage_status", "licence", "token", "accept_terms"])  # 以五种私密或确认字段验证本机配置的允许范围。
+def test_no_private_confirmation_config(tiny, key):  # 验证错误配置既不能通过也不能泄漏输入值。
+    populate(tiny.source)  # 先补齐模型替身，避免把文件缺失误认作配置拒绝。
+    put(c.CFG / "local.json", {key: "not-for-registration"})  # 写入易检索的模拟值，未使用任何真实凭据。
+    rec = result(code=1)  # 默认入口选择临时工程中的本机配置，预期失败。
+    assert rec["phase"] == "setup" and "not-for-registration" not in c.compact(rec)  # 核对准备阶段拒绝，并在序列化回执中查找模拟值。
 
 
 # 用途　核对解析阶段的退出与零写入
@@ -317,17 +318,17 @@ def test_config_byte_identity(tiny, name):  # 验证文件身份依赖原始字�
 def test_wrong_definition(tiny, mutation):  # 外层摘要匹配时仍须检查字段之间的约束。
     plan = tiny.plan  # 取可修改的测试分发对象。
     if mutation == "revision":  # 测试固定版本的约束。
-        plan["sources"][1]["revision"] = "main"  # 用随时间变化的分支代替提交号。
+        plan["sources"]["vendor"]["revision"] = "main"  # 用可漂移分支替换配套源码的固定修订。
     if mutation == "order":  # 测试分卷与连接顺序的关系。
-        plan["files"][-1]["parts"].reverse()  # 把末件的分卷次序整个倒转。
-    if mutation == "size":  # 测试跨清单长度核对。
-        plan["files"][0]["size_bytes"] += 1  # 使首件大小比运行清单多一字节。
+        plan["sources"]["rf"]["multipart"]["sha256"].pop(5)  # 移去索引 5 对应的第 6 卷摘要，使序列少一项。
+    if mutation == "size":  # 核对常规卷长是否符合已知分卷规则。
+        plan["sources"]["rf"]["multipart"]["part_bytes"] += 1  # 声明每卷多一个字节，检验长度冲突能否被识别。
     if mutation == "path":  # 测试目标路径是否越界。
-        plan["files"][0]["path"] = "../x"  # 伪造可跳出当前目录的相对路径。
+        tiny.assets["files"][0]["path"] = "../x"  # 用上级路径模拟试图越过资产根的文件。
     if mutation == "compat":  # 测试版本是否适配既有计算阶段。
-        plan["software_compat"]["stages"]["prepare"] = "future"  # 令准备阶段声称使用未知版本。
-    if mutation == "mapping":  # 检查原件到部署路径的处理规则。
-        plan["source_mapping"]["files"][0]["transform"] = "rewrite"  # 把无需转换的同名文件改写成需重写。
+        tiny.assets["schema"] = 30  # 仅改变资产表格式号，检验分发定义对它的兼容检查。
+    if mutation == "mapping":  # 核实配套源码的取得方式受独立约束。
+        plan["sources"]["vendor"]["acquisition"] = "official_download"  # 误把用户自备改为官方自动下载，应拒绝这份定义。
     if mutation == "schema":  # 测试不支持的清单格式版本。
         plan["schema"] = 30  # 用当前实现不能解释的版本号。
     tiny.pin()  # 重新绑定外层摘要，确保能进入内容核验。
@@ -393,18 +394,21 @@ def test_quota(tiny, monkeypatch):  # 在复制前检查剩余空间。
 
 # 用途　检查真实清单常量和只读入口
 # 参数　tmp_path 为隔离检查副本
-# 返回与影响　无返回值，子进程返回 1 并给出资格原因
+# 返回与影响　无返回值，两个隔离子进程均应报告未就绪并退出 1
 # 上下游　本工程清单 → 独立副本 → 纯检查
-# 例子与预期　默认与显式示例配置都提示使用资格尚未批准。
+# 例子与预期　默认与显式示例配置都无法在空目标中找到已登记的文件。
 def test_real_pins(tmp_path):  # 绕开模拟夹具，复核本工程实际分发定义。
     plan, threshold = c.delivery()  # 从本版固定清单中分别取分发定义与内置阈值。
-    assert all(src["usage_status"] == src["redistribution_status"] == "pending"  # 核对使用和再分发两项资格都仍待核。
-               for src in plan["sources"])  # 逐个检查所有真实来源。
+    raw = c.read_json(c.CFG / "model_delivery.json")  # 另读精简的磁盘格式，与上一步展开的运行计划分开检查。
+    assert set(raw) == {"schema", "assets_sha256", "contract_sha256", "sources"} and raw["schema"] == 2  # 精确核四个顶层键及分发格式号，防止多收旧字段。
+    assert {k: v["acquisition"] for k, v in raw["sources"].items()} == {  # 按名称提取三类途径，不依赖来源对象的排列次序。
+        "ntv3": "official_download", "vendor": "user_provided", "rf": "official_download",  # NTv3 标有官方途径但本版仍须自备，只有 RF 支持按需取件。
+    }  # 明确要求来源集合完整，不能额外混入第四类。
     assert sum(r["size_bytes"] for r in plan["files"]) == 27355546503  # 外部文件字节总数来自清单，不读取模型本体。
     assert threshold["size_bytes"] == 458  # 阈值随源码提供，单独核对大小。
     stage = next(row for row in plan["files"] if row["assembly"] == "concat")  # 找出以顺序拼接生成的目标。
     assert len(stage["parts"]) == 22 and stage["size_bytes"] == 22864832025  # 区分下载的 22 卷和最终一个完整权重的长度。
-    for name in ("tools/model_install.py", "tools/transfer.py", "scripts/common.py",  # 只带上入口、传输和公共模块。
+    for name in ("requirements.txt", "tools/model_install.py", "tools/transfer.py", "scripts/common.py",  # 准备独立检查所需的依赖声明、安装器、传输和公共模块。
                  "config/contract.json", "config/model_delivery.json", "config/assets.json",  # 加入运行定义、分发定义及资产身份文件。
                  "config/local.example.json", "config/thresholds.tsv"):  # 同时带上示例配置与项目阈值。
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)  # 在每个副本位置补齐父目录。
@@ -413,7 +417,8 @@ def test_real_pins(tmp_path):  # 绕开模拟夹具，复核本工程实际分�
     for args in ([], ["--config", "config/local.example.json"]):  # 对默认设置与显式配置分别检查。
         bundle = subprocess.run([sys.executable, "-B", "tools/model_install.py", *args, "--check"],  # 沿用测试解释器，禁写字节码缓存并传入纯检查选项。
                                 cwd=tmp_path, text=True, capture_output=True)  # 隔离工作目录，捕获文本输出以定位失败原因。
-        assert bundle.returncode == 1 and "Usage not approved" in bundle.stderr  # 确认是预期的资格拒绝，不仅要求非零退出。
+        assert bundle.returncode == 1  # 空工程无可用登记，预期报告尚未就绪。
+        assert "readiness=not_ready" in bundle.stdout  # 确认命令给出技术状态，避免把程序异常误判为正确拒绝。
         assert before == snapshot(tmp_path)  # 两次都不得写入目录或回执。
 
 
@@ -424,6 +429,8 @@ def test_real_pins(tmp_path):  # 绕开模拟夹具，复核本工程实际分�
 # 例子与预期　指定第 22 卷故障时服务只写出该卷前半段。
 @pytest.fixture  # 只在需要真实本机传输的用例中启动服务。
 def local(tiny, monkeypatch):  # 把网络故障限制在本机临时端口。
+    for rel in ("models/ntv3", "vendor/ntv3"):  # NTv3 权重与配套源码在发请求前就应由用户备好。
+        shutil.copytree(tiny.source / rel, tiny.work / rel)  # 仅把两类合成自备材料放入临时目标，留下两份 RF 空缺。
     state = SimpleNamespace(requests=[], fault=None)  # 请求列表记下偏移，初始无断流故障。
 
     class Handler(BaseHTTPRequestHandler):  # 让标准库负责解析请求，以下方法只处理测试响应。
@@ -439,7 +446,7 @@ def local(tiny, monkeypatch):  # 把网络故障限制在本机临时端口。
         # 参数　self 持有请求路径、头部和响应流
         # 返回与影响　记录请求并发送测试内容
         # 上下游　本地 GET → 选择字节范围 → 下载器
-        # 例子与预期　若请求从第 22 字节偏移开始，回应 206 及剩余字节。
+        # 例子与预期　末卷从偏移 11 开始续传时，回应 206 及余下 11 字节。
         def do_GET(self):  # 根据请求头生成完整或部分响应。
             name = self.path.rsplit("/", 1)[1]  # 只取末段名称以对应测试字节表。
             data = tiny.blobs[name]  # 获取该文件或分卷的完整内容。
@@ -466,6 +473,8 @@ def local(tiny, monkeypatch):  # 把网络故障限制在本机临时端口。
         # 例子与预期　末卷的请求会到达本机同名路径，Range 头不变。
         def loopback(url, headers):  # 重定向下载请求但保留续传相关头部。
             from urllib.request import Request  # 在测试连接函数内构建标准请求。
+            base = "https://github.com/chrisjack007/IncFinder_showcase/releases/download/v0.5.0rc2/"  # 用原有发行标签构造 RF 附件应有的地址前缀。
+            assert url.startswith(base) and url[len(base):] in tiny.blobs  # 只接受该前缀下已知的 RF 附件，其他地址不得访问回环服务。
             req = Request(f"http://127.0.0.1:{server.server_port}/" + url.rsplit("/", 1)[1],  # 只沿用资源名称，目标主机和端口取本地服务。
                           headers=headers)  # 传递原请求的范围与身份约束。
             return opener.open(req, timeout=4)  # 限制本地连接的等待时间。
@@ -489,7 +498,7 @@ def test_loopback_resume(tiny, local):  # 让末卷停在一半，检查重跑�
     parts = failure["items"][-1]["parts"]  # 末个目标保留逐卷接收记录。
     assert len(parts) == 22  # 本次需跟踪所有卷。
     assert all(x["status"] == "verified" for x in parts[:21])  # 已完成的前 21 卷均应通过摘要校验。
-    assert parts[-1]["received_bytes"] == len(tiny.blobs[local.fault]) // 2  # 记录实际收到的半卷字节，不能记为声明长度。
+    assert parts[-1]["received_bytes"] == len(tiny.blobs[local.fault]) // 2  # 末卷有 22 字节，中断时仅收到 11 字节，回执应填实收量。
     assert not c.registered(c.model_dirs({}))  # 整组尚未登记完成，不得让业务端启用。
     local.requests.clear()  # 单独统计第二次请求。
     local.fault = None  # 恢复完整的回环响应。
@@ -498,6 +507,7 @@ def test_loopback_resume(tiny, local):  # 让末卷停在一半，检查重跑�
     assert local.requests == [("stage2.joblib.part-022", parts[-1]["received_bytes"])]  # 请求列表中只应出现末卷及已收到的偏移。
     assert restored["network_bytes"] + failure["network_bytes"] == sum(map(len, tiny.blobs.values()))  # 两次传输量相加应恰好覆盖所有模拟负载。
     assert len(restored["items"][-1]["parts"]) == 22  # 恢复后的回执也需完整列出各卷。
+    assert restored["access"] == {"ntv3": "not_attempted", "vendor": "not_attempted", "rf": "success"}  # 只有 RF 完成实际传输，自备两类都不应出现访问成功记录。
     assert_active()  # 确认合并及登记完成后业务校验通过。
     assert result()["network_bytes"] == 0  # 第三次直接复用完整目标。
 
@@ -527,19 +537,14 @@ def test_part_tamper_repair(tiny, local):  # 一次重试同时核对坏卷、�
 # 上下游　合法分卷 → 目标汇总摘要冲突 → 中止安装
 # 例子与预期　22 卷均 verified 但整件期望摘要被改写时，目标路径仍不存在。
 def test_wrong_final_digest(tiny, local):  # 各卷通过并不能独自证明合并产物正确。
-    path = tiny.plan["files"][-1]["path"]  # 定位第二阶段拼接目标。
-    assets = c.read_json(c.CFG / "assets.json")  # 同时准备运行清单副本。
-    for row in [*tiny.plan["files"], *assets["files"]]:  # 检查分发定义和运行资产中的对应记录。
-        if row["path"] == path:  # 只改写整件的摘要字段。
-            row["sha256"] = "1" * 64  # 使用格式合法却与合成内容不对应的值。
-    put(c.CFG / "assets.json", assets)  # 先保存修改过的运行清单。
-    with pytest.MonkeyPatch.context() as m:  # 限制运行清单摘要补丁的有效期。
-        m.setattr(c, "MANIFEST", c.sha(c.CFG / "assets.json"))  # 让公共校验使用临时清单的真实摘要。
-        tiny.plan["assets_sha256"] = c.MANIFEST  # 保证两份清单仍彼此对应。
-        tiny.pin()  # 重新绑定模拟分发定义。
-        rec = result(code=1)  # 预期失败点出现在获取过程中。
-        assert all(p["status"] == "verified" for p in rec["items"][-1]["parts"])  # 断言所有独立分卷均已核准。
-        assert not (tiny.work / path).exists()  # 合并结果不能出现在正式目标位置。
+    path = "models/rf/stage2.joblib"  # 选择需要在 22 卷合并后再次校验的目标。
+    row = next(r for r in tiny.assets["files"] if r["path"] == path)  # 按相对路径寻找整件资料，避免依赖资产表下标。
+    row["sha256"] = "1" * 64  # 只篡改整件期望摘要，保留所有正确的分卷摘要。
+    tiny.pin()  # 在临时工程同步外层摘要，使内部冲突成为唯一故障。
+    rec = result(code=1)  # 合并后摘要不符应使安装返回失败。
+    parts = rec["items"][-1]["parts"]  # 从回执末项取第二阶段逐卷记录。
+    assert len(parts) == 22 and all(p["status"] == "verified" for p in parts)  # 证明 22 卷各自通过仍不能替代整件检查。
+    assert not (tiny.work / path).exists()  # 合并结果不合格时，不能把文件放到正式目标。
 
 
 # 用途　模拟回执写盘失败
@@ -603,13 +608,14 @@ def test_c3_new_failure_previous_layout(tiny, monkeypatch):  # 切换到新部�
 # 参数　tiny 为临时资产，local 记录传输，monkeypatch 控制首次失败
 # 返回与影响　无返回值，核对恢复关系和新增传输量
 # 上下游　本地下载 → 登记失败 → 原命令恢复
-# 例子与预期　第一次请求 34 个对象，第二次请求 0 个对象。
+# 例子与预期　第一次请求 23 个 RF 附件，第二次复用已经校验的文件，不再请求。
 def test_c4_original_retry(tiny, local, monkeypatch):  # 判断重跑能否复用写回执失败前已验证的文件。
     with monkeypatch.context() as patch:  # 让补丁在首次调用后自动撤销。
         patch.setattr(mi, "save_receipt", fail_receipt)  # 模拟所有文件已获取却写不出成功回执。
         assert mi.main([]) == 1  # 默认安装必须返回失败。
     previous = c.read_json(next((c.ROOT / ".install/work").glob("*.json")))  # 读取工作区中尚未结案的安装编号。
-    assert len(local.requests) == 34  # 模型 7 件、源码 4 件、第一阶段整件和 22 卷合计 34 次。
+    assert len(local.requests) == 23  # 第一轮应取得第一阶段整件及第二阶段 22 卷。
+    assert {name for name, _ in local.requests} == set(tiny.blobs)  # 对照全部模拟附件名，排除重复请求掩盖漏卷。
     local.requests.clear()  # 隔离重试阶段的请求记录。
     retry = result()  # 无须另给恢复参数。
     assert retry["resumed_from"] == previous["install_id"] != retry["install_id"]  # 新编号独立，同时指回此前中断的尝试。
@@ -652,19 +658,27 @@ def test_c6_failed_candidate(tiny, monkeypatch):  # 确保未提交候选不能�
     assert not c.registered(c.model_dirs({}))  # 默认布局也不应留下成功登记。
 
 
-# 用途　方案 C7，区分诊断和正式启用
-# 参数　tiny 提供开始时无模型的临时工程
-# 返回与影响　无返回值，核对快照及回执均无副作用
-# 上下游　空目录检查 → 预置文件 → 再次检查
-# 例子与预期　检查先返回 1，再返回 0，始终没有成功登记。
-def test_c7_read_only(tiny):  # 成功与失败的纯检查都必须只读。
-    for status in (1, 0):  # 先检查缺件，再检查齐全。
+# 用途　方案 C7，区分只读诊断与正式登记
+# 参数　tiny 提供临时工程，capsys 分次读取终端输出
+# 返回与影响　无返回值，逐次检查诊断结果和零写入
+# 上下游　缺件 → 补齐文件 → 原地登记，每个阶段都只读核查
+# 例子与预期　登记前两次检查返回 1，原地登记后检查返回 0，只有登记操作写回执。
+def test_c7_read_only(tiny, capsys):  # 用同一工程对照缺件、齐备未登记和登记后三种检查。
+    for populated in (False, True):  # 先查空目标，再查只有文件而无登记的目标。
+        if populated:  # 第二次检查之前才补齐材料。
+            populate(tiny.source)  # 只复制文件，不触发安装回执写入。
         before = snapshot(c.ROOT)  # 每次检查前都重新取得现场。
-        assert mi.main(["--check"]) == status  # 按当前文件状态核对退出码。
+        assert mi.main(["--check"]) == 1  # 两次均无有效登记，纯检查都应返回 1。
+        report = capsys.readouterr().out  # 独立读取本轮检查结果。
+        assert "registration=unregistered" in report and "readiness=not_ready" in report  # 区分文件是否齐全与登记、就绪两项判断。
         assert before == snapshot(c.ROOT)  # 无论是否符合条件，都不能改变工程。
-        if status:  # 在预期失败的首轮检查后准备材料。
-            populate(tiny.source)  # 仅由测试本身补齐目标。
-    assert not records() and not c.registered(c.model_dirs({}))  # 检查通过也没有新增回执或使用资格。
+        assert not records() and not c.registered(c.model_dirs({}))  # 纯检查不得创建回执，业务端也不能识别出有效登记。
+    result("--offline")  # 显式原地核验并登记刚才备齐的文件。
+    before = snapshot(c.ROOT)  # 以登记完成后的工程状态为新基准。
+    capsys.readouterr()  # 清掉安装输出，保证下一个断言只读到检查结果。
+    assert mi.main(["--check"]) == 0  # 文件与登记同时合格时，检查应返回 0。
+    assert "registration=registered" in capsys.readouterr().out  # 终端应明确显示已有有效登记。
+    assert before == snapshot(c.ROOT)  # 检查成功同样不能改动模型、标记或回执。
 
 
 # 用途　验证异常退出后只能按原请求恢复
@@ -673,7 +687,7 @@ def test_c7_read_only(tiny):  # 成功与失败的纯检查都必须只读。
 # 上下游　子进程中断 → 防止绕过 → 原命令恢复
 # 例子与预期　子进程退出 78 后检查失败，原来源导入重试成功。
 def test_crash_recovery(tiny, monkeypatch):  # 在提交中间真实结束测试子进程。
-    # Exit in the critical interval after all renames, before receipt publication.  # 此处测试文件改名完成而回执尚未发布的临界点。
+    # 让进程在全部改名完成、成功回执尚未发布时退出。
     # 用途　模拟进程突然中止
     # 参数　record 为即将发布的安装回执
     # 返回与影响　子进程直接结束，不返回
@@ -719,7 +733,7 @@ def test_bad_receipt(tiny):  # 核实回执必须同时具备结构和内容依�
     populate(tiny.source)  # 放置完整的本机模拟资产。
     rec = result("--offline")  # 先建立有效记录供逐项对照。
     path = c.ROOT / ".install/receipts" / (rec["install_id"] + ".json")  # 按本次安装编号定位唯一回执。
-    for key in ("items", "licence", "model_version", "location", "delivery_sha256", "activated"):  # 对结构、许可、版本、位置、摘要和启用状态逐项缺失。
+    for key in ("items", "licence", "model_version", "location", "delivery_sha256", "activated", "access"):  # 逐个破坏登记结构、来源、版本、路径、摘要、启用或访问状态。
         put(path, {k: v for k, v in rec.items() if k != key})  # 每次都由完整原件生成只缺一个字段的副本。
         with pytest.raises(c.Error):  # 缺失任一必填项都无法证明成功。
             c.verified_assets({}, "encode")  # 选择编码前置来观察共同保护逻辑。
@@ -866,13 +880,13 @@ def test_incomplete_source_no_network(tiny):  # 已有合格目标时也不能�
     assert_active()  # 上一次合法登记仍然有效。
 
 
-# 用途　验证工程外共用文件与工程内独立回执
-# 参数　tiny 提供隔离目录和授权模拟字节
+# 用途　验证同一用户的工程外模型与工程内独立回执
+# 参数　tiny 提供隔离的来源、目标和工程目录
 # 返回与影响　无返回值，核对三种策略和只读检查
-# 上下游　显式共享配置 → 导入及复用 → 业务检查
-# 例子与预期　shared 目录有资产，工程的安装回执不会放入 shared。
-def test_approved_shared_scope(tiny):  # 在同一外置布局切换获取方式。
-    settings = {k: str(tiny.work.parent / "shared" / v) for k, v in c.MODEL_DIRS.items()}  # 将三类目标设为工程旁的共享目录。
+# 上下游　显式外部配置 → 导入及复用 → 业务检查
+# 例子与预期　shared 目录存放合成资产，工程的安装回执不会放入 shared。
+def test_same_user_external_scope(tiny):  # 核实同一用户把外部模型和工程回执分开放置。
+    settings = {k: str(tiny.work.parent / "shared" / v) for k, v in c.MODEL_DIRS.items()}  # 将三类目标设为同一用户在工程外的私有目录。
     put(Path("shared.json"), settings)  # 保存测试用的显式配置。
     for extra in (["--offline", "offline tree"], ["--offline"], []):  # 依次导入、原地复用和按需在线检查。
         rec = result("--config", "shared.json", *extra)  # 三次都明确选择同一配置。
@@ -880,7 +894,7 @@ def test_approved_shared_scope(tiny):  # 在同一外置布局切换获取方式
         assert rec["config_source"] == "explicit" and rec["deployment"] == "external"  # 使用外部部署并保留显式配置来源。
     assert mi.main(["--config", "shared.json", "--check"]) == 0  # 只读检查也须解析到同一组材料。
     assert_active(settings)  # 业务端以相同目录取得已核条目。
-    assert not (tiny.work.parent / "shared" / ".install").exists()  # 共享材料根不承担各工程的登记历史。
+    assert not (tiny.work.parent / "shared" / ".install").exists()  # 工程专属回执不能写入外部模型根。
 
 
 # 用途　区分新来源与原请求续传
@@ -924,20 +938,19 @@ def test_rerun_after_permission_correction(tiny, monkeypatch):  # 回执目录�
     assert "resumed_from" not in result("--offline", tiny.source)  # 重试时没有可证明的前次工作编号。
 
 
-# 用途　阻止未核准材料的实际获取
-# 参数　tiny 提供模拟清单，name 为被测来源标识
-# 返回与影响　无返回值，核对失败阶段、字节量及目标树
-# 上下游　来源资格待核 → 三种请求 → 停在资格检查
-# 例子与预期　仅 rf 为 pending 也应拒绝整个集合，复制 0 字节。
+# 用途　拒绝无法识别的来源平台
+# 参数　tiny 为隔离工程，name 为三类来源之一
+# 返回与影响　无返回值，验证拒绝阶段、传输量和模型目录
+# 上下游　异常平台 → 三种安装策略 → 回执和目录状态
+# 例子与预期　rf 的 kind 为 unknown 时，即使选择离线导入也会在准备阶段失败。
 @pytest.mark.parametrize("name", ["ntv3", "vendor", "rf"])  # 分别选取权重、配套源码和随机森林来源。
-def test_pending_never_fetches(tiny, name):  # 任一来源的使用资格待核都应先于传输被拒绝。
-    src = next(s for s in tiny.plan["sources"] if s["source_id"] == name)  # 按标识精确选择要撤回模拟批准的来源。
-    src.update(usage_status="pending", usage_evidence=None)  # 待核状态不附已批准证据。
+def test_invalid_source_never_fetches(tiny, name):  # 检查未知来源类型会否被错误降级为联网或复制。
+    tiny.plan["sources"][name]["kind"] = "unknown"  # 只改变本例选中来源的平台类型。
     tiny.pin()  # 保存更新后的模拟清单及摘要。
     for args in [[], ["--offline"], ["--offline", tiny.source]]:  # 覆盖在线、原地和指定目录三类策略。
-        rec = result(*args, code=1)  # 资格未具备，三种调用均应报告失败。
-        assert rec["phase"] == "eligibility" and not rec["network_bytes"] and not rec["copied_bytes"]  # 资格判定发生在传输前，网络和复制量均为零。
-        assert not (c.ROOT / "models").exists()  # 资格未通过时不创建模型目录。
+        rec = result(*args, code=1)  # 所有策略都应先查出来源声明无效。
+        assert rec["phase"] == "setup" and not rec["network_bytes"] and not rec["copied_bytes"]  # 在准备阶段拒绝，且传输与复制字节均为零。
+        assert not (c.ROOT / "models").exists()  # 来源类型错误时不能创建模型目标。
 
 
 # 用途　修订一，保留提前失败时的来源
@@ -945,7 +958,7 @@ def test_pending_never_fetches(tiny, name):  # 任一来源的使用资格待核
 # 返回与影响　无返回值，核对来源路径、零传输与来源保护
 # 上下游　来源解析 → 前置失败 → 失败回执
 # 例子与预期　显式配置不存在时，也应记录 offline tree 的绝对路径。
-@pytest.mark.parametrize("phase", ["config", "threshold", "rights", "missing"])  # 使安装在配置、阈值、资格或来源预检四处提前停止。
+@pytest.mark.parametrize("phase", ["config", "threshold", "acquisition", "missing"])  # 在四个不同的失败点核对离线来源路径是否仍被记录。
 def test_fix1_directory_before_failure(tiny, monkeypatch, phase):  # 能解析出的来源路径必须出现在对应失败回执中。
     options = ["--offline", "missing" if phase == "missing" else "offline tree"]  # 根据故障类型选择有效或不存在的离线路径。
     expected = str(Path(options[-1]).absolute())  # 按照命令启动目录独立求出预期绝对路径。
@@ -953,8 +966,8 @@ def test_fix1_directory_before_failure(tiny, monkeypatch, phase):  # 能解析�
         options += ["--config", "absent.json"]  # 在已选来源后追加无效的显式文件。
     elif phase == "threshold":  # 测试项目阈值摘要变化。
         (c.CFG / "thresholds.tsv").write_bytes(b"broken")  # 仅改动隔离副本。
-    elif phase == "rights":  # 测试未获准使用的状态。
-        tiny.plan["sources"][0].update(usage_status="pending", usage_evidence=None)  # 撤回第一类合成材料的使用依据。
+    elif phase == "acquisition":  # 选择清单来源获取方式错误的情形。
+        tiny.plan["sources"]["vendor"]["acquisition"] = "official_download"  # 为自备源码指定非法自动获取方式，使检查在传输前失败。
         tiny.pin()  # 刷新分发文件使新状态可见。
     old = snapshot(tiny.source)  # 记录未被改动的离线树基线。
     if phase != "missing":  # 除来源缺失外，故障均早于来源完整性检查。
@@ -981,11 +994,11 @@ def test_fix1_other_states(tiny, args):  # 确保不凭空推断离线材料路�
 # 参数　tiny 提供带来源定义的合成分发
 # 返回与影响　无返回值，两个对象必须与清单相符
 # 上下游　正常导入 → 回执字段 → 业务检查
-# 例子与预期　licence 的 sources 列表应与本次清单完全一致。
+# 例子与预期　licence.sources 应与分发清单的三来源对象完全一致。
 def test_fix2_objects(tiny):  # 核对成功回执中两类对象的内容。
     rec = result("--offline", tiny.source)  # 先用有效离线树完成一次登记。
-    assert rec["licence"] == {"sources": tiny.plan["sources"]}  # 许可为含逐来源数组的对象，不能直接写数组。
-    assert rec["compatibility"] == tiny.plan["software_compat"]  # 兼容性记录沿用已核的版本定义。
+    assert rec["licence"] == {"sources": tiny.plan["sources"]}  # 核实许可依据对象按来源保留清单信息。
+    assert rec["compatibility"] == c.delivery()[0]["software_compat"]  # 兼容信息与运行时展开的定义一致，无需清单重复声明。
     assert_active()  # 两类结构应可被业务端识别。
 
 
@@ -1043,8 +1056,8 @@ def test_fix2_inconsistent_field(tiny, key, value):  # 字段存在也不代表�
 def test_fix2_nested(tiny, local, corrupt):  # 顶层状态即使仍为成功，也要复核下层字段。
     rec = result()  # 走完整回环路径，使逐卷记录可用。
     assert_active()  # 先核对未篡改的正例。
-    if corrupt == "licence":  # 测试旧回执的数组结构。
-        rec["licence"] = tiny.plan["sources"]  # 用来源列表直接取代要求的许可对象。
+    if corrupt == "licence":  # 模拟丢失外层许可依据容器。
+        rec["licence"] = tiny.plan["sources"]  # 将来源对象直接写入许可字段，造成缺少 sources 层级。
     elif corrupt == "parts":  # 测试已验证分卷的实测摘要。
         rec["items"][-1]["parts"][-1]["actual_sha256"] = "0" * 64  # 把最后一卷的摘要改成与声明不符的值。
     elif corrupt == "action":  # 测试获取动作与策略的关系。
@@ -1069,7 +1082,7 @@ def test_fix2_prior_record_is_history(tiny):  # 历史路径用于说明来源�
     Path("earlier.json").unlink()  # 模拟最初的配置文件已不在原位置。
     tiny.source.rename("source-moved")  # 模拟离线材料被移走。
     assert_active()  # 检查现有部署仍可用。
-    # One invalid attempt cannot invalidate another intact success for this layout.  # 下面让同一目录产生另一份随后被损坏的记录。
+    # 相同目录下仍留有一份可独立核验的历史成功记录。
     rec = result("--offline")  # 按既有目录再登记一次。
     rec.pop("ended_at")  # 破坏第二条记录的必要时间信息。
     put(c.ROOT / ".install/receipts" / (rec["install_id"] + ".json"), rec)  # 仅覆盖第二条模拟记录，保留首次成功。
@@ -1139,7 +1152,7 @@ def test_fix3_full_source_selective_copy(tiny, complete, monkeypatch):  # 核验
 
     monkeypatch.setattr(mi, "observed", trace)  # 将跟踪器放到原文件观测位置。
     rec = result("--offline", tiny.source)  # 实际执行带目录的离线导入。
-    assert inspected == {r["path"] for r in tiny.plan["files"]}  # 无论缺件与否，来源端必须覆盖每一个目标。
+    assert inspected == {r["path"] for r in tiny.assets["files"] if r["path"] != "config/thresholds.tsv"}  # 全部 13 个外部文件均应核验，随工程提供的阈值不在离线树内。
     assert rec["copied_bytes"] == (0 if complete else (tiny.source / gap).stat().st_size)  # 仅复制缺件，完整目标不产生复制字节。
     assert rec["network_bytes"] == 0  # 离线模式绝不联网。
     assert old == snapshot(tiny.source)  # 来源的时间和内容都不变。
@@ -1271,7 +1284,7 @@ def test_fix4_different_receipt_cannot_clear_marker(tiny, monkeypatch):  # 同�
     assert old["install_id"] != new["install_id"]  # 核对两轮安装身份互不混淆。
     receipt = c.ROOT / ".install/receipts" / (new["install_id"] + ".json")  # 准确定位第二次提交记录。
     receipt.unlink()  # 只移除新记录，不触动旧成功回执。
-    # An earlier success still exists for these very same directories.  # 旧记录仍与同样的目标路径相符。
+    # 同一组目录已有一次成功登记，需验证后续异常是否会干扰它。
     assert c.registered(c.model_dirs({}))  # 证明宽泛查询能找到旧成功，故不能仅依赖该判断。
     before = snapshot(c.ROOT)  # 保存待检查的实际状态。
     assert mi.main(["--check"]) == 1  # 检查应寻找标记指定的回执并因缺失而拒绝。

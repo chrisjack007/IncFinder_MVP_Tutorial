@@ -280,8 +280,8 @@ def config(options):  # 同时供安装和业务入口解析本机资源。
     return data  # 安装工具和计算入口共用这份已检查的资源配置。
 
 
-# The trust anchor belongs to the reviewed software, never to local.json or the network.  分发清单的预期摘要由软件固定，本地配置和网络响应无权更换。
-DELIVERY = "6105764a8bcff5b47f5879eb0b5a40e70ad1689daf535f8dcf4c94620289fd63"  # 核对 model_delivery.json 的原始字节，改动空格也会影响摘要。
+# 固定可信摘要放在软件中，不能随用户配置或网络响应替换。
+DELIVERY = "903a41eacdd455106122c3f7060b36423a99e1df3f00d5fa8e473873dad0d18c"  # 核对发布的分发文件原始字节，防止只替换清单就能改变来源。
 MODEL_DIRS = {"nt_dir": "models/ntv3", "vendor_dir": "vendor/ntv3", "rf_dir": "models/rf"}  # 配置名映射到清单父目录，后者也充当默认相对路径。
 CACHE = ".incfinder-cache"  # 暂存尚未纳入最终位置的材料。
 PENDING = ".incfinder-pending"  # 目录中的此标记提示还要核对提交是否真正完成。
@@ -304,7 +304,7 @@ def setup(ok, message):  # 将安装前置条件统一接到公共错误处理�
 def safe_path(path, *, private=False):  # 路径检查覆盖目标本身及全部父目录。
     """Examine path components before resolving. Never follow a link into another tree."""  # 检查后才规范化，避免丢掉经过链接的路径段。
     path = Path(path).absolute()  # 将相对值补成绝对路径，此时保留中间的上级目录符号。
-    # Reject links before lexical normalization, including links hidden by /../.  先查链接再折叠上级目录，避免 link/../file 隐去 link。
+    # 要先查链接再折叠上级目录，否则 link/../file 会隐去 link。
     if not private:  # 配置、回执等内部路径可使用专用位置。
         setup(not {CACHE, PENDING, ".install", ".git"}.intersection(path.parts),  # 普通模型路径不能穿过缓存、启用标记、登记或版本库目录。
               "Reserved directory cannot supply models")  # 防止把临时文件或工程记录当作模型来源。
@@ -323,7 +323,10 @@ def model_dirs(cfg):  # 生成清单目录到实际模型位置的对应表。
     setup(not keys or len(keys) == 3, "Set all three model directories or none")  # 要么整组指定，要么全部使用默认值。
     dirs = {}  # 逐次累积已经验过的路径，供后续判断目录重叠。
     for key, default in MODEL_DIRS.items():  # 依次处理权重与词表、配套源码、两个随机森林的位置。
-        value = Path(cfg.get(key, default))  # 将用户路径或缺省相对目录转成 Path。
+        raw = str(cfg.get(key, default))  # 在路径规范化之前保留用户给出的原字符串，以便识别误填的网址。
+        setup("://" not in raw and "?" not in raw and "#" not in raw,  # 禁止把网址、查询串或片段当作目录，以免它们进入回执。
+              "Use local filesystem paths for model directories")  # 只提示需要本地路径，不回显可能含凭据的输入。
+        value = Path(raw)  # 验过原文后再解释路径，保留工程内和外置两种部署。
         if not value.is_absolute():  # 对工程内的相对写法单独约束。
             setup(".." not in value.parts, "Model paths cannot escape project root")  # 相对路径不能通过上级目录跳出工程。
         path = safe_path(path_for(value))  # 按工程根解释相对值，再排除保留位置和链接。
@@ -338,106 +341,165 @@ def model_dirs(cfg):  # 生成清单目录到实际模型位置的对应表。
     return dirs  # 后续可按模型文件在清单中的父路径定位。
 
 
-# 用途　核对一种权利的状态与证据字段格式
-# 参数　source 为单个来源对象，purpose 取 usage 或 redistribution
-# 返回与影响　返回状态字符串，字段不合规报 11，函数本身不授予任何权限
-# 上下游　delivery 或 require_usage → rights → 兼容检查或资格判断
-# 例子与预期　usage_status 为 pending、usage_evidence 为 null 时返回 pending，改为 approved 却无依据时拒绝。
-def rights(source, purpose):  # 单独检查某一用途的决定及其依据格式。
-    status, evidence = source.get(purpose + "_status"), source.get(purpose + "_evidence")  # 从同一来源取成对字段，区分使用和再分发。
-    setup(purpose + "_evidence" in source and status in ("pending", "approved", "blocked"),  # 必须显式提供依据字段，状态只允许三种约定值。
-          "Missing or invalid rights decision")  # 不能把拼写错误或字段缺失视为已批准。
-    setup((status == "pending" and evidence is None) or  # 待核时允许使用空值表示暂无证据。
-          (isinstance(evidence, list) and evidence and  # 其余情形要求非空引用列表。
-           all(isinstance(ref, str) and ref.strip() for ref in evidence)),  # 每条引用都必须是有内容的字符串。
-          "Invalid rights evidence")  # 证据结构不合格时拒绝采信该项记录。
-    return status  # 仅返回所查类别的状态，后续再判断能否使用。
+# 回执和分发清单各有自己的版本号，二者同时为 2 只代表各自的格式。
+RECEIPT_SCHEMA = 2  # 回执有独立的格式编号。旧格式即使同在此目录也不能直接沿用。
+PART_BYTES = 1 << 30  # 每个标准卷取 2 的 30 次方字节，最后一卷另算。
+REQUIREMENTS = "a4009a21f51dfd80ec8972e8a9aacc5f9fa08882736e3699cdaefa0f7df8c7d9"  # 依赖表按原字节核对，防止改动本地版本要求后误报兼容。
+VENDOR_REVISION = "27682ed2f537a4c4fcc356b6b8201e7dfceca602"  # C 标明用户自备的四份同名文件应取自何处。
+COMPUTE_REVISION = "0ecff3637f0d3ba5b686d1095083218157c2ca34"  # B 标明建立计算定义时的配套实现，不能用 C 覆写。
+# 按以下固定分组汇报，不能依赖 JSON 的键顺序把两份清单按行拼接。
+GROUPS = {  # 按目标分组固定登记次序，文件身份仍从资产表按路径取得。
+    "ntv3": ("models/ntv3", ("config.json", "model.safetensors", "tokenizer_config.json",  # 第一组先登记模型配置和权重，再登记与之配套的分词配置。
+                             "special_tokens_map.json", "vocab.json", "MODEL-LICENSE.md", "README.md")),  # 这七件包含上游说明与许可，缺少说明文件也不算齐全。
+    "vendor": ("vendor/ntv3", ("__init__.py", "configuration_ntv3_pretrained.py",  # 第二组把用户提供的包入口和配置文件定位到 vendor 子目录。
+                               "modeling_ntv3_pretrained.py", "tokenization_ntv3.py")),  # 模型实现和分词实现也须保持原名与原始字节。
+    "rf": ("models/rf", ("stage1.joblib", "stage2.joblib")),  # 最后一组登记两份完整权重，传输的 22 卷不占最终条目。
+}  # 阈值单独排在三组之前，因此回执共 1 + 7 + 4 + 2 项。
 
 
-# 用途　核对分发清单、资产登记与原计算定义
-# 参数　无参数，读取本工程 config 下三份固定 JSON
-# 返回与影响　返回分发字典和阈值条目的二元组，不下载或加载模型
-# 上下游　安装、只读检查或业务加载前 → delivery → 路径与资格检查
-# 例子与预期　原文件可得到 13 个外部目标和 1 个阈值条目。改写分发文件中的空格会触发摘要错误。
-def delivery():  # 同时核对分发、资产与计算定义的兼容性。
-    """Read one byte-pinned distribution. Only the reviewed build can change its scope."""  # 预期字节由受审软件界定，改本机配置不会改变该约束。
-    raw = safe_path(CFG / "model_delivery.json").read_bytes()  # 读取分发 JSON 的原始字节，保留换行和排版差异。
-    setup(digest(raw) == DELIVERY, "Untrusted model_delivery.json")  # 在解释下载来源之前，先比对软件内置摘要。
-    plan = strict_json(raw)  # 经核对的清单转换为字典。
-    base = safe_path(CFG / "assets.json").read_bytes()  # 取得工程内 14 项资产登记的原文。
-    definition = safe_path(CFG / "contract.json").read_bytes()  # 另读各计算阶段的定义，保留独立的版本依据。
-    setup(digest(base) == MANIFEST == plan["assets_sha256"]  # 核对资产文件摘要、内置常量和分发引用三者相同。
-          and digest(definition) == plan["contract_sha256"], "Asset or contract identity changed")  # 分发版本还要对应当前计算定义的原始字节。
-    assets, spec = strict_json(base), strict_json(definition)  # 通过身份检查后才解析两份关联文件。
-    setup(plan["schema"] == assets["schema"] == 1 and plan["delivery_version"] == "1"  # 资产与分发模式编号是整数，分发版本号是字符串。
-          and plan["model_version"] == assets["version"]  # 模型版号需与资产清单相同。
-          and plan["software_compat"] == {  # 从计算定义重建兼容信息，逐项与分发声明比对。
-              "release": spec["release"], "schema_version": spec["schema_version"],  # 保留软件版本和计算定义的格式版本。
-              "stages": {key: spec[key]["version"] for key in STAGES}  # 取准备、编码、预测、汇总、输出五个阶段的版本。
-          }, "Incompatible installation definitions")  # 版本或字段集合不一致就拒绝本次安装定义。
-    sources = {s["source_id"]: s for s in plan["sources"]}  # 以来源标识索引仓库、固定修订与权利依据。
-    setup(len(plan["sources"]) == 3 and set(sources) == {"ntv3", "vendor", "rf"},  # 同时查总数和键集合，防止重复来源遮蔽缺项。
-          "Invalid distribution sources")  # 要求 NTv3、配套源码和 RF 三类各出现一次。
-    mapping = plan["source_mapping"]  # 单独取出计算用源码与获取用源码的对应表。
-    setup(sources["ntv3"]["revision"] == spec["encode"]["checkpoint"]  # 权重使用固定修订 A，要对应编码 checkpoint。
-          and mapping["compute_revision"] == spec["encode"]["source"]  # B 记录原计算源码修订，与编码定义的 source 对齐。
-          and mapping["delivery_revision"] == sources["vendor"]["revision"]  # C 决定安装时使用的上游源码修订。
-          and sources["rf"]["tag"] == "v" + assets["version"], "Revision mismatch")  # RF 来源标签须为资产版本前加 v。
-    for src in sources.values():  # 上游权重、源码、RF 分别有自己的使用条件。
-        rights(src, "usage")  # 核实使用决定和证据结构，此处允许待核存在。
-        rights(src, "redistribution")  # 再分发状态独立检查，不能由使用决定推断。
-    expected = {r["path"]: r for r in assets["files"]}  # 按工程相对路径建立待核的资产表。
-    setup(len(expected) == 14 and len(plan["files"]) == 13, "Invalid inventory count")  # 总计 14 项，其中 13 项由工程外取得。
-    threshold = expected.pop("config/thresholds.tsv")  # 阈值随工程提供，先把它从外部获取范围移出。
-    for row in plan["files"]:  # 分别核对每一项外部资产。
-        rel = Path(row["path"])  # 将清单名拆成目录和文件名。
-        parent = str(rel.parent)  # 父目录决定该件归属的来源组。
-        setup(parent in MODEL_DIRS.values() and str(rel) == row["path"]  # 仅接受约定的三种目录和规范写法。
-              and rel.name == row["source_path"] and rel.name != ".."  # 上游文件名原样映射，拒绝上级目录作为文件名。
-              and {"models/ntv3": "ntv3", "vendor/ntv3": "vendor", "models/rf": "rf"}[parent]  # 由目录反推 ntv3、vendor 或 rf 来源。
-              == row["source_id"], "Invalid delivery path")  # 每项的来源标识必须与存放位置吻合。
-        original = expected.pop(row["path"], None)  # 匹配后移除该项，重复路径不能再次命中。
-        setup(original and all(row[k] == v for k, v in original.items()), "Inventory mismatch")  # 大小、摘要等原始字段必须逐项保留。
-        if rel.name == "stage2.joblib":  # 第二级森林的完整权重由多卷依次拼接。
-            parts = row["parts"]  # 取分发顺序下的附件列表。
-            setup(row["assembly"] == "concat" and len(parts) == 22  # 要求拼接方式正确且恰有 22 卷。
-                  and sum(p["size_bytes"] for p in parts) == row["size_bytes"]  # 各卷长度之和必须等于最终权重大小。
-                  and all(p["ordinal"] == i and p["name"] == f"{rel.name}.part-{i:03d}"  # 卷号从 1 连排，文件名的三位编号也要一致。
-                          and p["size_bytes"] > 0 for i, p in enumerate(parts, 1)),  # 逐个排除空卷并按列表位置计算期望序号。
-                  "Invalid RF assembly order or size")  # 卷数、顺序或总长度异常时不得进入后续下载。
-        else:  # 其余资产都按整件取得。
-            setup(row["assembly"] == "single" and "parts" not in row, "Unexpected assembly")  # 非分卷项不能夹带拼接指令。
-    mapped = {r["path"]: r for r in mapping["files"]}  # 用部署相对名索引 B 与 C 的文件对应关系。
-    vendor = [r for r in plan["files"] if r["source_id"] == "vendor"]  # 从 13 个外部目标中选出四个配套源码文件。
-    setup(len(vendor) == len(mapped) == 4 and all(  # 同时检查映射数量和实际文件数量。
-        mapped[r["path"]]["transform"] == "identity" and all(  # 四件源码只改放置位置，保留上游字节。
-            mapped[r["path"]][k] == r[k] for k in ("sha256", "source_path", "size_bytes"))  # 核对文件名、大小及摘要三个身份字段。
-        for r in vendor), "Source mapping mismatch")  # 只验证实际使用的四件，不能推断两个仓库快照完全相同。
-    return plan, threshold  # 分别交出外部获取方案与工程自带阈值条目。
+# 用途　不导入模型库，核对 Python 和运行包版本
+# 参数　无参数，使用当前解释器及经摘要核对的 requirements.txt
+# 返回与影响　返回实际版本字典和不匹配项列表，未安装的包版本记为 None
+# 上下游　delivery → runtime_compatibility → 兼容性报告和登记判定
+# 例子与预期　在缺少 joblib 的环境检查，实际版本为 None，列表含 joblib。仅缺 pytest 不影响运行核查。
+def runtime_compatibility():  # 对比软件要求与当前解释器实际可见的发行包。
+    """Inspect installed metadata without importing model libraries or opening a device."""  # 仅查包的安装信息，避免检查命令加载模型或初始化设备。
+    path = safe_path(Path(__file__).resolve().parents[1] / "requirements.txt")  # 相对公共模块寻找同一工程的依赖文件，拒绝路径中的链接。
+    pins = path.read_bytes()  # 只读取一次，下一步核对的就是将要解析的内容。
+    setup(digest(pins) == REQUIREMENTS, "Unexpected dependency definitions")  # 依赖表变动时中止，不按新写入的版本自行放宽要求。
+    mismatched = [] if sys.version_info[:2] == (3, 12) else ["python"]  # 运行环境限定 Python 3.12，实际补丁号另行记录。
+    actual = {"python": platform.python_version()}  # 保存解释器完整版本，便于比较两次登记的环境。
+    for line in pins.decode().splitlines():  # 每行对应一个固定版本的直接依赖。
+        name, required = line.split("==")  # 取出发行名称和版本，例如 joblib 与 1.5.3。
+        if name == "pytest":  # 测试框架只用于跑用例，不作为业务运行条件。
+            continue  # 跳过该行，后面的运行依赖照常检查。
+        try:  # 逐个包判断是否实际安装，允许一次列出多处不匹配。
+            version = metadata.version(name)  # 按发行名称查元数据，名称可能不同于 Python 导入名。
+        except metadata.PackageNotFoundError:  # 缺包也属于不兼容，不让整个检查丢掉其余结果。
+            version = None  # 空值保留未安装的事实，不虚报版本。
+        if version is None or version.partition("+")[0] != required:  # 比较基础版本；加号后的本地构建信息保留在实际记录里。
+            mismatched.append(name)  # 只收集不兼容的包名，给出具体排查方向。
+        actual[name] = version  # 对每个运行依赖保留完整实测版本或空值。
+    return actual, mismatched  # 版本表和不匹配清单分别进入兼容性报告。
 
 
-# 用途　在获取或使用前逐来源核对使用资格
-# 参数　plan 为已验过格式和版本的分发字典
-# 返回与影响　三类全获准时返回 None，否则抛出含受限来源的设置错误
-# 上下游　安装器或 verified_assets → require_usage → 后续材料操作
-# 例子与预期　三类均为 pending 时列出三项，不开始获取。再分发资格单独判断。
-def require_usage(plan):  # 把分发声明中的使用资格作为实际操作的前置条件。
-    denied = [s["source_id"] + "=" + s["usage_status"] for s in plan["sources"]  # 收集待核或禁止使用的来源标识与状态。
-              if rights(s, "usage") != "approved"]  # 只按 usage 判定，此处不将再分发结论用于本地使用。
-    setup(not denied, "Usage not approved: " + ", ".join(denied))  # 一次列出全部未获准来源，禁止继续获取或加载。
+# 用途　把 RF 第二阶段的有序摘要展开成传输明细
+# 参数　spec 是 multipart 对象，size 是最终整件字节数
+# 返回与影响　返回含序号、文件名、长度和摘要的列表，规格无效则停止
+# 上下游　delivery → _parts → 分卷获取与拼接
+# 例子与预期　总长 22,864,832,025 字节时第 22 卷为 316,253,721 字节。仅给 21 个摘要会失败。
+def _parts(spec, size):  # 根据完整第二阶段文件长度，把有序摘要展开成各卷检查条件。
+    setup(isinstance(spec, dict) and set(spec) == {"file", "part_bytes", "sha256"}  # 只有文件名、标准卷长和有序摘要三个字段允许出现。
+          and spec["file"] == "stage2.joblib" and type(spec["part_bytes"]) is int  # 核对整件名，卷长须为整数，不能用浮点数冒充。
+          and spec["part_bytes"] == PART_BYTES and isinstance(spec["sha256"], list)  # 标准卷长按实现支持的值核对，摘要必须是数组。
+          and len(spec["sha256"]) == 22 and 21 * PART_BYTES < size <= 22 * PART_BYTES,  # 22 卷中前 21 卷等长，余数必须落在 1 到一个标准卷之间。
+          "Invalid RF assembly plan")  # 在发起请求前报告卷数、大小或结构矛盾。
+    parts = []  # 准备保存按顺序生成的传输明细。
+    for ordinal, checksum in enumerate(spec["sha256"], 1):  # 摘要数组首项对应 001 号卷，避免从零编号时错位。
+        setup(isinstance(checksum, str) and re.fullmatch("[0-9a-f]{64}", checksum),  # 每项须是 64 位小写十六进制字符串。
+              "Invalid RF part checksum")  # 错误摘要会失去逐卷核对依据，因此拒绝继续。
+        parts.append(dict(ordinal=ordinal, name=f"stage2.joblib.part-{ordinal:03d}",  # 用三位序号还原原发行附件名，顺序也决定合并位置。
+                          size_bytes=min(PART_BYTES, size - (ordinal - 1) * PART_BYTES),  # 对第 22 卷取整件扣去 21 个标准卷后剩下的 316253721 字节。
+                          sha256=checksum))  # 让每个分卷随身带上自己对应的完整性依据。
+    return parts  # 传输层按此顺序核卷，合并后还要再核整件。
 
 
-# 用途　给当前模型布局和工程生成共同的身份摘要
-# 参数　dirs 是 model_dirs 生成的目录映射
-# 返回与影响　返回十六进制摘要字符串，不读取权重
-# 上下游　安装描述 → layout_id → 登记及后续回执核对
-# 例子与预期　两个不同工程根使用相同外置模型目录，布局摘要仍不同。
-def layout_id(dirs):  # 给当前工程与三个实际位置的组合建立标识。
-    return signature([str(ROOT), DELIVERY, {key: str(path) for key, path in dirs.items()}])  # 绑定工程根、分发摘要和目录布局，区分共享相同材料的两个工程。
+# 用途　把三组来源与计算及资产定义逐项对应
+# 参数　sources 是三组来源，spec 为计算契约，version 为模型版本字符串
+# 返回与影响　通过时返回 None，固定修订或取件方式错误则报错
+# 上下游　delivery → _sources → 按路径展开资产
+# 例子与预期　把 vendor 的获取修订 C 改成计算修订 B 即报错，即便四个文件内容相同。
+def _sources(sources, spec, version):  # 同时核对来源标识、固定版本与各自允许的获取方式。
+    setup(isinstance(sources, dict) and set(sources) == set(GROUPS), "Invalid source keys")  # 来源由三个对象键定位，不能只按出现先后配对。
+    setup(spec["encode"]["source"] == COMPUTE_REVISION, "Invalid computing revision")  # 原计算仍引用 B，分发文件里的 C 只负责确定四件源码的来源。
+    expected = {  # 将本版接受的三种组合与读入的分发内容逐一比较。
+        "ntv3": ("huggingface", "InstaDeepAI/NTv3_650M_pre", spec["encode"]["checkpoint"],  # 权重仓库引用计算定义中的固定 A，防止误选其他检查点。
+                 "gated", "official_download"),  # 来源声明可供官方获取；当前安装器仍要求用户准备七件。
+        "vendor": ("huggingface", "InstaDeepAI/ntv3_base_model", VENDOR_REVISION,  # 四份配套源码使用 C 修订，不把项目其他仓库的代码混入。
+                   "gated", "user_provided"),  # 即使可访问上游，安装工具也不自动请求这四件。
+        "rf": ("github", "chrisjack007/IncFinder_showcase", "v" + version,  # 两个 RF 权重对应原发行标签，标签前加字母 v。
+               "public", "official_download"),  # 公开发行来源允许按需取 RF 文件，仍须校验字节。
+    }  # 三个来源分别限定，任何一项错误都阻止混版。
+    for name, values in expected.items():  # 按明确的来源键取预期值，允许输入对象的键顺序变化。
+        source = sources[name]  # 只查看当前来源，不读取账户或用户许可材料。
+        fields = ("kind", "repository", "tag" if name == "rf" else "revision", "access", "acquisition")  # 区分 GitHub 标签和 Hugging Face 固定修订。
+        keys = {*fields, "license_ref"}  # 每组都要能追溯许可文本，不在此登记个人承诺。
+        if name == "rf":  # 只有第二阶段 RF 需要分卷传输。
+            keys.add("multipart")  # 将分卷表列为 RF 必填项，其他来源不能夹带。
+        setup(isinstance(source, dict) and set(source) == keys  # 限定对象结构，挡住遗漏、额外字段和旧版个人审批字段。
+              and tuple(source[k] for k in fields) == values  # 按固定字段序列逐项比较，不按 JSON 书写顺序猜含义。
+              and isinstance(source["license_ref"], str) and source["license_ref"].startswith("https://"),  # 上游许可引用须为 HTTPS 文本地址，精确内容还受清单摘要保护。
+              "Unexpected distribution source: " + name)  # 只报告已知来源键，便于定位哪个来源不一致。
+
+
+# 用途　校验三份定义，在内存中建立按路径对应的取件计划
+# 参数　inspection 默认为 False，纯检查时传 True 以便同时报告依赖不匹配
+# 返回与影响　返回派生计划和工程内阈值项，不更改三份文件
+# 上下游　安装、检查及加载前 → delivery → 兼容性、分卷和登记核对
+# 例子与预期　检查时可从 plan["software_compat"]["mismatched"] 读到缺包名。正式安装在同处停止。
+def delivery(*, inspection=False):  # 明确区分只读诊断与真正要登记、加载的调用。
+    """Check raw pins before deriving a local, ordered acquisition plan by exact paths."""  # 先核文件本身，再将可信内容转换为本机计划。
+    raw = safe_path(CFG / "model_delivery.json").read_bytes()  # 从当前工程读取分发原件并检查路径安全。
+    setup(digest(raw) == DELIVERY, "Untrusted model_delivery.json")  # 任意字节变化都须匹配软件认可的摘要，不能只比较 JSON 含义。
+    plan = strict_json(raw, unique_keys=True)  # 拒绝同名键，避免后出现的内容覆盖前一项。
+    setup(isinstance(plan, dict) and set(plan) == {"schema", "assets_sha256", "contract_sha256", "sources"}  # 顶层只允许格式号、两个绑定摘要和来源对象。
+          and type(plan["schema"]) is int and plan["schema"] == 2, "Unsupported delivery schema")  # 这里检查整数 2，不改变资产表或计算定义的格式号。
+    base = safe_path(CFG / "assets.json").read_bytes()  # 读取本地资产表，后续按规范路径寻找唯一文件身份。
+    definition = safe_path(CFG / "contract.json").read_bytes()  # 计算定义另行读取，保存训练与推理使用的修订依据。
+    setup(digest(base) == MANIFEST == plan["assets_sha256"]  # 资产表原字节要同时匹配软件和分发清单的预期。
+          and digest(definition) == plan["contract_sha256"], "Asset or contract identity changed")  # 两个绑定文件有任一项漂移都不生成可用计划。
+    assets = strict_json(base, unique_keys=True)  # 拒绝资产定义中的重复键，再检查各路径是否唯一。
+    spec = strict_json(definition, unique_keys=True)  # 计算定义也按相同原则严格解析。
+    setup(type(assets["schema"]) is int and assets["schema"] == 1  # 资产表仍采用原整数格式 1。
+          and spec["schema_version"] == "1" and assets["version"] == "0.5.0rc2"  # 契约接口号为字符串 1，模型版本由资产表直接给出。
+          and spec["release"] == "v0.5.0rc2-linux.21"  # 核对计算基准对应的软件发行版本。
+          and spec["encode"]["checkpoint"] == "5e6050bed864a5a8fb32481096bf555495316b31"  # 权重修订 A 必须与此计算基准绑定。
+          and all(spec[k]["version"] == "1" for k in STAGES), "Incompatible installation definitions")  # 五个计算阶段各有自己的版本，旧清单不能决定是否兼容。
+    _sources(plan["sources"], spec, assets["version"])  # 核实 A、C 和 RF 的来源，并交叉检查 B。
+    inventory = {}  # 用完整相对路径作为唯一索引，不靠两个列表下标对应。
+    for row in assets["files"]:  # 输入可以先列 RF，也可以先列权重和词表。
+        setup(isinstance(row, dict) and set(row) == {"path", "size_bytes", "sha256"}  # 每条资产只以路径、大小和摘要描述。
+              and isinstance(row["path"], str) and row["path"] not in inventory  # 遇到相同路径第二次出现时就停止，不覆盖第一条记录。
+              and type(row["size_bytes"]) is int and row["size_bytes"] > 0  # 大小按正整数字节核，拒绝布尔值与无效长度。
+              and isinstance(row["sha256"], str) and re.fullmatch("[0-9a-f]{64}", row["sha256"]),  # 核摘要的字符串类型和 SHA-256 书写格式。
+              "Invalid or duplicate asset")  # 这一层发现结构错误时不进入复制或网络阶段。
+        inventory[row["path"]] = row  # 保留这一项的完整身份供后续按路径查找。
+    setup(len(inventory) == 14 and "config/thresholds.tsv" in inventory, "Invalid inventory count")  # 13 件外部材料之外还须有工程内阈值。
+    files = []  # 组装传给安装器的有序明细，不回写公开清单。
+    for source_id, (folder, names) in GROUPS.items():  # 固定先查七个模型文件，再查四份源码和两个权重。
+        for name in names:  # 组内使用约定的文件顺序，保留原名。
+            path = folder + "/" + name  # 拼成完整的资产键，例如 models/rf/stage2.joblib。
+            setup(path in inventory, "Missing asset definition: " + path)  # 拒绝缺路径、路径别名及同数目的错件替换。
+            entry = dict(inventory[path], source_id=source_id, source_path=name, assembly="single")  # 将原身份与传输所需的组名、文件名放在同一内存对象。
+            if name == "stage2.joblib":  # 只有第二阶段权重需要从分卷拼接。
+                parts = _parts(plan["sources"]["rf"]["multipart"], entry["size_bytes"])  # 用最终文件大小约束分卷数量和末卷长度。
+                entry.update(assembly="concat", parts=parts)  # 该条目改用合并策略，保留整件摘要以便二次验证。
+            files.append(entry)  # 每个最终文件仅占一次登记位置。
+    # 下列动态值由计算定义和本机环境产生，不写回公开清单。
+    runtime, mismatched = runtime_compatibility()  # 得到实际版本和不匹配列表，未导入模型库。
+    setup(inspection or not mismatched, "Missing or incompatible dependencies: " + ", ".join(mismatched))  # 纯检查可继续显示文件完整性，安装或加载遇到不兼容时停止。
+    compat = dict(release=spec["release"], schema_version=spec["schema_version"],  # 从计算定义取软件发行和接口版本，避免手工保留第二份数字。
+                  stages={key: spec[key]["version"] for key in STAGES},  # 将各阶段版本纳入技术回执，便于发现阶段变更。
+                  runtime=runtime, mismatched=mismatched)  # 登记当时的环境也参与后续一致性核对。
+    return dict(plan, files=files, model_version=assets["version"],  # 返回内存计划，其中包含 13 件外部材料及模型版本。
+                software_compat=compat), inventory["config/thresholds.tsv"]  # 第二个返回值专供工程内阈值核对，写回执时放在首项。
+
+
+# 用途　区分同一模型目录在不同工程和机器上的登记
+# 参数　dirs 是三个模型目录的路径映射
+# 返回与影响　返回绑定主机、有效用户、工程、分发摘要和路径的摘要，不保存原始机器号
+# 上下游　创建或复核回执 → layout_id → 登记匹配
+# 例子与预期　两工程指向同一套模型时摘要不同，不能把一份成功回执复制给另一工程。
+def layout_id(dirs):  # 把同一批文件的登记限定到本机、本用户和当前工程。
+    """Scope receipts to this local user, host and project. Never store raw host identifiers."""  # 回执只存派生摘要，不单列原始机器标识或用户编号。
+    machine = Path("/etc/machine-id").read_text(encoding="ascii").strip()  # 读取 Linux 机器标识用于比较登记环境，不进行联网认证。
+    setup(re.fullmatch("[0-9a-f]{32}", machine) and int(machine, 16), "Missing machine identity")  # 缺少可靠的本机依据时停止，不能假定与别处相同。
+    return signature(["incfinder-install-v2", machine, os.geteuid(), str(ROOT), ROOT.stat().st_ino,  # 工程所在路径相同但目录被替换时，inode 也会影响结果。
+                      DELIVERY, {key: str(path) for key, path in dirs.items()}])  # 分发身份或模型位置变化都使旧布局摘要失效。
 
 
 # 用途　核查模型目录内的对象名、文件类别和链接关系
-# 参数　directory 是待检查位置，names 是允许的文件名集合，pending 控制是否接纳待核标记
+# 参数　directory 是待检查位置，names 是允许的文件名集合，pending 控制是否接纳安装事务标记
 # 返回与影响　返回 None，异常对象报 11，不负责检查文件是否齐备
 # 上下游　目标或离线来源扫描 → validate_directory → 逐件核对内容
 # 例子与预期　只允许 stage1.joblib 时若还出现 notes.txt 将被拒绝，空目录交给后续完整性检查。
@@ -446,12 +508,18 @@ def validate_directory(directory, names, *, pending=False):  # 在读取文件�
     if not directory.exists():  # 安装前目标可能尚不存在。
         return  # 目录创建和缺件判断由后续步骤负责。
     for path in directory.iterdir():  # 枚举已有目录下的直属成员。
+        if path.name in names and (path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1):  # 只按白名单内的名称定位异常链接、多重硬链接或非普通文件。
+            # 诊断只显示预期文件名，避免泄露无关文件。
+            vendor = path.name in GROUPS["vendor"][1]  # 判断它是否属于必须原名提供的四件配套源码。
+            label = "vendor/ntv3/" + path.name + " at " + VENDOR_REVISION if vendor else path.name  # 对源码补上目录和 C 修订，其他文件只报预期名称。
+            raise Error(11, "Unsafe file: " + label)  # 终止校验，不把未知目录内容泄露到错误消息。
+        if path.name in names:  # 安全且已列名的文件可进入后续大小与摘要检查。
+            continue  # 已识别的资产无需再次按事务辅助对象判断。
         setup(not path.is_symlink(), "Linked object in model directory")  # 不允许通过链接访问目录之外的对象。
         if path.name == CACHE and path.is_dir():  # 给专用下载缓存子目录留出位置。
             continue  # 缓存由传输逻辑负责，不参与最终模型文件计数。
-        setup(path.name in names or (pending and path.name == PENDING),  # 除明确列名的成员外，仅在需要时接纳待核标记。
-              "Unknown object or incomplete model activation")  # 未知文件或不该出现的标记都会阻止继续。
-        setup(path.is_file() and path.stat().st_nlink == 1, "Unsafe model file")  # 拒绝目录、设备文件和有其他硬链接的常规文件。
+        setup(pending and path.name == PENDING and path.is_file() and path.stat().st_nlink == 1,  # 其余只允许显式接受的单链接事务标记。
+              "Unknown object or incomplete model activation")  # 多余内容不予删除或覆盖，要求先解决冲突。
 
 
 # 用途　标记安装位置在工程内还是包含外部路径
@@ -481,7 +549,7 @@ def request_key(record):  # 为安装请求生成可复算标识。
 # 上下游　回执 → _valid_request → 路径字段判断
 # 例子与预期　Linux 下 '/data/model' 合格，'/data/../model' 或 'model' 不合格。
 def _record_path(value):  # 检查回执里保存的绝对路径文本。
-    # Check historical syntax only. The offline medium or local settings may have moved.  原离线介质可能已拔出，这里不访问旧位置。
+    # 原离线介质可能已拔出，这里不访问旧位置。
     return (isinstance(value, str) and "\0" not in value and Path(value).is_absolute()  # 仅允许不含空字符的绝对路径字符串。
             and value == os.path.abspath(value))  # 必须已经规范化，排除冗余上级目录等歧义。
 
@@ -594,7 +662,8 @@ def _valid_item(item, expected, strategy):  # 按传输方式审核单个登记�
         return True  # 上方内容、位置与来源条件通过即可。
     return "source_id" in expected and (  # 只有外部件能以导入或下载方式登记。
         (action == "imported" and strategy == "offline") or  # 来自指定离线目录的文件可以是整件导入。
-        (action == "downloaded" and strategy == "online" and expected["assembly"] == "single")  # 在线直接下载只适用于单件来源。
+        (action == "downloaded" and strategy == "online" and expected["assembly"] == "single"  # 仅在线请求可报告从网络取回一个未分卷文件。
+         and expected["source_id"] == "rf")  # 本版自动下载限定在 RF，不能声称从网络取回自备源码。
     )  # 其余方式或未知操作均不能通过。
 
 
@@ -602,19 +671,24 @@ def _valid_item(item, expected, strategy):  # 按传输方式审核单个登记�
 # 参数　record 为回执对象，identifier 为文件主名，dirs 为目标映射，plan 和 threshold 分别为分发定义与阈值项
 # 返回与影响　返回布尔值，仍需在加载前检查真实文件
 # 上下游　registered → valid_registration → 请求、资产与摘要核对
-# 例子与预期　用来源列表直接替换 licence 对象会返回 False，即使三类来源本身没变。
+# 例子与预期　用旧格式的列表替换 licence 对象会返回 False，即使三类来源本身没变。
 def valid_registration(record, identifier, dirs, plan, threshold):  # 判断一张回执是否完整记录了本工程的成功安装。
     if not isinstance(record, dict) or not (  # 逐项比对成功记录的基本结构。
         record.get("status") == "success" and record.get("activated") is True  # 成功状态与启用布尔值缺一不可。
         and record.get("phase") == "receipt" and "error" not in record and "recovery" not in record  # 最后阶段应为回执提交，不能同时出现失败或恢复提示。
-        and type(record.get("schema")) is int and record["schema"] == 1  # 固定使用整数 1 表示当前回执格式。
+        and type(record.get("schema")) is int and record["schema"] == RECEIPT_SCHEMA  # 登记有独立的回执格式号，旧版回执不能通过。
         and record.get("install_id") == identifier and _valid_times(record)  # 外部查找编号须匹配，时间也要有效。
         and record.get("layout_id") == layout_id(dirs)  # 校验本工程、清单与实际位置的组合摘要。
         and record.get("location") == {k: str(v) for k, v in dirs.items()}  # 还需逐一比对三个目录的完整路径文本。
         and record.get("model_version") == plan["model_version"]  # 防止使用别的模型版本留下的登记。
-        and record.get("software_version") == plan["software_compat"]["release"]  # 软件版本来自分发清单内的兼容声明。
+        and record.get("software_version") == plan["software_compat"]["release"]  # 用计算定义中派生的软件版本核对登记。
         and record.get("compatibility") == plan["software_compat"]  # 兼容对象还包含模式和各阶段版本，不能只比较软件版本。
-        and record.get("licence") == {"sources": plan["sources"]}  # licence 必须是包含完整来源列表的对象，旧式裸列表会被拒绝。
+        and record.get("licence") == {"sources": plan["sources"]}  # licence 必须是包含三组来源映射的对象，旧式裸列表会被拒绝。
+        and not plan["software_compat"]["mismatched"]  # 运行依赖不匹配时，即使文件完整也不能认定技术就绪。
+        and record.get("access") == {  # 用实际网络字节和各来源允许的行为复核访问状态。
+            "ntv3": "not_attempted", "vendor": "not_attempted",  # 模型和源码须自备，因此两组均不应发生网络请求。
+            "rf": "success" if record.get("network_bytes") else "not_attempted"  # RF 也可能从本地复用，不能把未尝试标成成功访问。
+        }  # 完整匹配三个键才接受这次登记记录。
         and record.get("assets_sha256") == MANIFEST and record.get("delivery_sha256") == DELIVERY  # 原资产定义及分发清单均要与软件预期一致。
         and record.get("contract_sha256") == plan["contract_sha256"]  # 确认计算规则也属于同一组定义。
         and isinstance(record.get("items"), list) and len(record["items"]) == 14  # 资产列表恰有一个阈值与十三个外部件。
@@ -629,9 +703,14 @@ def valid_registration(record, identifier, dirs, plan, threshold):  # 判断一�
             return False  # 失真的关联使该记录不可用。
     copied = sum(spec["size_bytes"] for item, spec in zip(record["items"][1:], plan["files"])  # 跳过首项工程阈值，按清单大小求导入量。
                  if isinstance(item, dict) and item.get("action") == "imported")  # 只累计实际导入的外部件，不计复用和在线传输。
+    actions = {item["action"] for item in record["items"]  # 取出每个文件的真实处理动作，准备核对网络用量。
+               if isinstance(item, dict) and isinstance(item.get("action"), str)}  # 跳过格式不完整的动作，后面逐项校验仍会将其拒绝。
+    if ("downloaded" in actions and not record["network_bytes"]  # 下载动作不能在零网络字节时成立。
+            or record["network_bytes"] and not actions.intersection({"downloaded", "merged"})):  # 有网络流量时至少要有实际下载或分卷合并。
+        return False  # 拒绝动作和流量互相矛盾的成功记录。
     return copied == record["copied_bytes"] and all(  # 统计值必须与总复制量吻合，随后审核各件。
         _valid_item(item, expected, record["transport"])  # 用本次传输策略检查每项记录。
-        for item, expected in zip(record["items"], [threshold, *plan["files"]], strict=True)  # 约定阈值排第一，后续顺序由分发清单给出。
+        for item, expected in zip(record["items"], [threshold, *plan["files"]], strict=True)  # 阈值排第一，后续按固定分组顺序核对。
     )  # 全部对应才接受这张回执。
 
 
@@ -656,17 +735,17 @@ def registered(dirs, identifier=None, key=None):  # 按工程布局查找可用�
             if valid_registration(record, file.stem, dirs, plan, threshold) and (  # 比对文件名、软件版本、布局及所有资产记录。
                     key is None or record["request_sha256"] == key):  # 指定请求摘要时，还须与该次登记一致。
                 return True  # 找到符合全部筛选条件的回执后即可结束。
-        except (Error, OSError, ValueError):  # 单个文件缺失、损坏或编号异常不会被当作成功。
+        except (Error, OSError, ValueError, KeyError, TypeError):  # 遇到损坏或结构异常的旧回执，继续查找其他可信记录。
             continue  # 继续查其余允许的候选。
     return False  # 所有候选都未满足时返回否。
 
 
-# 用途　区分提交未完成与提交成功后清场中断
-# 参数　dirs 为三个模型位置的映射
-# 返回与影响　无标记或其对应的有效提交可确认时返回 None，否则报错，不清理标记
-# 上下游　安装器只读检查或业务加载前 → check_markers → registered
-# 例子与预期　标记还在且同一编号和请求摘要已成功登记时通过，删掉对应回执后拒绝。
-def check_markers(dirs):  # 只读检查三个目标是否仍有未完成的启用操作。
+# 用途　防止只完成部分切换的材料被当作已登记
+# 参数　dirs 是目录映射，retry_key 仅在安装重试时传原请求摘要
+# 返回与影响　检查通过返回 None，未提交或冲突时报错，不清理现场
+# 上下游　安装、检查和加载前 → check_markers → registered
+# 例子与预期　若成功回执已落盘但标记尚存，只有匹配标记的编号和请求摘要才能通过只读检查。
+def check_markers(dirs, *, retry_key=None):  # 只读检查与加载验证对应提交，原命令重试另核请求键。
     """Read only. An uncommitted marker must never fall back to a different receipt."""  # 有残留标记时只信其指定的那次提交。
     pending = None  # 尚未读到标记，后续以首个标记为比较基准。
     for folder in dirs.values():  # 三组目录属于同一套启用操作。
@@ -677,10 +756,15 @@ def check_markers(dirs):  # 只读检查三个目标是否仍有未完成的启�
               "Unsafe activation marker")  # 类型不安全时拒绝检查或加载。
         marker = read_json(path, 11, 11, unique_keys=True)  # 格式或重复键错误统一作为设置错误处理。
         setup(isinstance(marker, dict) and set(marker) == {"install_id", "key"}  # 只接纳指定的两字段对象。
-              and isinstance(marker["install_id"], str) and isinstance(marker["key"], str)  # 安装编号和请求摘要都要用字符串表示。
-              and (pending is None or marker == pending), "Inconsistent activation marker")  # 多个残留标记必须指向同一尝试。
+              and isinstance(marker["install_id"], str)  # 标记中的尝试编号必须是字符串。
+              and re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", marker["install_id"])  # 核对 UUID 文本的五段格式，不能接受任意文件名。
+              and isinstance(marker["key"], str) and re.fullmatch("[a-f0-9]{64}", marker["key"])  # 请求摘要应为 64 位小写十六进制数。
+              and (pending is None or marker == pending or marker["key"] == pending["key"] == retry_key),  # 多处标记应一致；重跑原请求还允许同一请求留下的前次尝试。
+              "Inconsistent activation marker")  # 标记不一致时停止，不能冒用另一份成功记录。
         pending = marker  # 保留标记内容，供下一目录及最终验证使用。
-    if pending is not None:  # 存在标记时区分未提交和已提交但尚未清场。
+    if pending is not None and retry_key is not None:  # 重试时尚未完成的提交可能没有成功回执。
+        setup(pending["key"] == retry_key, "Unfinished activation; rerun the original command")  # 必须沿用相同请求才能接续处理，换来源或配置都不行。
+    elif pending is not None:  # 检查和业务加载不能进入重试分支。
         setup(registered(dirs, pending["install_id"], pending["key"]), "Incomplete activation")  # 指定编号与请求摘要同时命中有效回执才放行，不改动文件。
 
 
@@ -695,16 +779,19 @@ def asset_rows():  # 读取受固定摘要保护的资产目录。
     return read_json(path, 11, 11)["files"]  # 只取登记的各文件条目。
 
 
-# 用途　在首次加载前检查使用资格、登记及本阶段资产
-# 参数　cfg 为生效配置，stage 为 encode 或 predict
-# 返回与影响　返回文件名到本机路径的字典，设置不符时报 11，不执行模型代码
-# 上下游　编码或预测 → verified_assets → 已验证路径交给加载器
-# 例子与预期　资格和登记有效后，encode 核 11 件，predict 核另 3 件。正式来源仍待核时先报告资格问题。
+# 用途　在首次加载前核对技术登记、阈值及阶段文件
+# 参数　cfg 为选定配置，stage 指编码或预测阶段
+# 返回与影响　返回阶段资产路径映射，校验失败时中止加载
+# 上下游　编码器或预测器 → verified_assets → 读取已核文件
+# 例子与预期　encode 检查七件模型材料和四件源码。登记缺失时，即使这些文件都在也不能加载。
 def verified_assets(cfg, stage):  # 只给下游加载器返回经核对的实际路径。
     try:  # 先核准整套环境是否可用，再验本阶段实际读取的文件。
-        plan, _ = delivery()  # 获取已核实的分发定义，稍后单独检查本阶段所需资产。
+        plan, threshold = delivery()  # 取得受信计划与独立阈值项，准备核本次用到的真实文件。
         dirs = model_dirs(cfg)  # 安装和运行按同一套规则定位三个目录。
-        require_usage(plan)  # 未获使用资格时停止，不执行外部源码或反序列化模型。
+        path = safe_path(ROOT / threshold["path"])  # 编码和预测都先检查项目阈值的位置，不允许链接。
+        setup(path.is_file() and path.stat().st_nlink == 1  # 要求存在且只有一个硬链接的普通文件。
+              and path.stat().st_size == threshold["size_bytes"] and sha(path) == threshold["sha256"],  # 同时比较字节数与完整摘要，防止同长替换。
+              "Project thresholds failed verification")  # 即使编码不直接使用分类阈值，也不接受漂移的计算定义。
         for name, folder in dirs.items():  # 检查三组目录的实际成员。
             names = {r["source_path"] for r in plan["files"] if str(Path(r["path"]).parent) == name}  # 从分发定义选取本组允许出现的文件名。
             validate_directory(folder, names, pending=True)  # 先准许看到启用标记，后续另验它所指的提交。
@@ -983,7 +1070,7 @@ class Progress:  # 将展示和采样从计算逻辑中分离。
     # 上下游　emit → 差分窗口 → 终端
     # 例子与预期　有中间采样时 10 秒完成 20 个，剩 10 个预计 5 秒。
     def _rates(self, now):  # 估算近期速度和剩余时间。
-        # Keep one sample spanning the leading edge for sparse or very slow batches.
+        # 若两次上报间隔比窗口还长，保留跨过窗口边缘的一个样本估算速度。
         while len(self._samples) > 1 and self._samples[1][0] <= now - 60:  # 保留一个跨越近一分钟起点的样本。
             self._samples.popleft()  # 逐个淘汰过旧的起点。
         start, done, bp = self._samples[0]  # 取窗口起始累计数。

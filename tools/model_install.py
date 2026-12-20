@@ -15,15 +15,28 @@ import common as c  # 安装与业务入口共用配置、分发定义和登记�
 import transfer  # 按清单取件、续传和校验单个对象由同目录的传输模块负责。
 
 
+class InstallerParser(argparse.ArgumentParser):  # 安装器单独约束命令行报错，避免把用户误传的敏感值打印出来。
+    # 用途　限制安装器在参数解析失败时回显的内容
+    # 参数　self 为当前安装参数解析器，message 为 argparse 生成的错误说明
+    # 返回与影响　写入标准错误并退出 2，不进入安装流程
+    # 上下游　parse 或 argparse 内部校验 → error → 父类错误处理
+    # 例子与预期　误传未支持的选项及其值时，只提示参数有误和帮助入口，不复述这些值。
+    def error(self, message):  # 在 argparse 准备回显解析错误时接管提示。
+        # 解析器的原始错误可能含误传的凭据，下方先筛掉会回显未知输入的提示。
+        if message.startswith("unrecognized arguments") or "ignored explicit argument" in message:  # 未识别的参数和给开关多传的值都可能出现在原始报错中。
+            message = "invalid arguments; use --help for supported options"  # 改用不包含原始输入的提示，用户可通过帮助查看合法参数。
+        super().error(message)  # 由父类输出用法和提示，沿用语法错误退出码 2。
+
+
 # 用途　把命令参数解析为明确的检查或安装请求
 # 参数　argv 为去掉脚本名的命令行字符串列表
 # 返回与影响　返回 Namespace；帮助或参数错误由 argparse 直接退出
 # 上下游　main → parse → inspect 或 run
 # 例子与预期　parse(['--offline']).offline 为 True，指定来源目录时为字符串，与 --check 同用则退出 2。
 def parse(argv):  # 安装选项只在此处解析，不增加业务 CLI 的动作。
-    parser = argparse.ArgumentParser(  # 创建独立的安装帮助和参数检查器。
+    parser = InstallerParser(  # 安装入口统一使用经过错误提示处理的解析器。
         allow_abbrev=False,  # 拒绝把缩写自动解释为某个完整的安装选项。
-        description="Validate and install approved models. Default: reuse, then fetch missing files.",  # 让用户知道默认优先复用、通过检查后才按需获取。
+        description="Verify local NTv3 assets and user-provided code. Only missing RF files can be downloaded.",  # 帮助中说明 NTv3 和配套源码须预备好，自动取件限缺失的 RF。
         epilog="For an interrupted install, rerun the exact command. Never change local.json.",  # 提示中断后保留原选项重试，工具不代写本机配置。
     )  # 此时帮助信息已就绪，接下来声明允许的选项。
     parser.add_argument("--config", metavar="FILE", help="whole configuration (default: local.json or project)")  # 选择整份本地配置，未指定时按公共读取规则寻找默认值。
@@ -31,10 +44,10 @@ def parse(argv):  # 安装选项只在此处解析，不增加业务 CLI 的动�
     modes.add_argument("--offline", nargs="?", const=True, metavar="DIR",  # 不给选项为 None，只给选项为 True，提供 DIR 时得到路径字符串。
                        help="never connect; register existing files or import from read-only DIR")  # 两类离线请求都不能在失败后改走网络。
     modes.add_argument("--check", action="store_true",  # 只读开关默认为 False，显式提供后才进入检查。
-                       help="only inspect installed files and eligibility; no receipt or activation")  # 只输出诊断，不为纯检查创建安装编号和回执。
+                       help="read-only readiness: 0 ready, 1 not ready, 2 invalid arguments")  # 将已就绪、未就绪或检查失败、语法错误分别对应到 0、1、2。
     args = parser.parse_args(argv)  # 先拒绝错误组合和未知参数，避免产生安装副作用。
     for flag, value in (("--config", args.config), ("--offline", args.offline)):  # 对两个可含路径值的选项逐个检查。
-        if (isinstance(value, str) and not value.strip()) or sum(  # 空字符串和纯空白都不能充当路径。
+        if (isinstance(value, str) and (not value.strip() or "://" in value or "?" in value or "#" in value)) or sum(  # 拒绝空白、网址和疑似查询或片段参数，避免把远程地址误作本地路径。
                 a.split("=", 1)[0] == flag for a in argv) > 1:  # 同时识别分开传值和等号传值，防止后一个路径覆盖前一个。
             parser.error("provide " + flag + " once with a valid path")  # 只指出出错的选项名，提示重新给出唯一有效路径。
     return args  # 保留三态离线请求供后续判断。
@@ -73,16 +86,17 @@ def matches(path, spec, report=None):  # 所有单件复核共用相同的完整
     return ok  # 上层依据真假决定是否继续。
 
 
-# 用途　为清单条目构造固定来源地址
-# 参数　source 为带 kind、repository 和标签或修订的来源字典，name 为单件或分卷文件名
+# 用途　为 RF 整件或分卷构造固定发行地址
+# 参数　source 为包含平台、获取途径、仓库及标签的来源字典，name 为附件文件名
 # 返回与影响　返回 HTTPS 地址字符串，不发网络请求
 # 上下游　download → url_for → transfer.fetch
 # 例子与预期　给出 GitHub 的 v0.5.0rc2 和 stage1.joblib，地址以 /releases/download/v0.5.0rc2/stage1.joblib 结尾。
 def url_for(source, name):  # 地址只由核过的来源与文件名组成。
-    repo = source["repository"]  # 仓库字段同时包含发布者和项目名。
-    if source["kind"] == "github":  # 随机森林文件使用发行标签定位。
-        return f"https://github.com/{repo}/releases/download/{source['tag']}/{name}"  # 同一发布下整件和各分卷分别有对应附件。
-    return f"https://huggingface.co/{repo}/resolve/{source['revision']}/{name}"  # 模型与配套代码各用自己的获取修订，避免随默认分支漂移。
+    # 自动获取仅限 RF，四份配套源码不发起元数据或文件请求。
+    c.setup(source["kind"] == "github" and source["acquisition"] == "official_download"  # 允许构造地址的来源须同时满足 GitHub 平台与官方取件方式。
+            and source["repository"] == "chrisjack007/IncFinder_showcase"  # 限定两阶段 RF 原发行仓库，防止将同名附件引向其他项目。
+            and source["tag"] == "v0.5.0rc2", "Unsupported automatic download")  # 锁定模型版次，不根据默认分支或最新版本动态选择。
+    return f"https://github.com/{source['repository']}/releases/download/{source['tag']}/{name}"  # 将已核定的发行标签与整件或分卷文件名组合成附件地址。
 
 
 # 用途　把清单相对路径映射到本机实际文件
@@ -107,39 +121,39 @@ def info(row):  # 先保留预期身份，再填充核验结果。
 
 
 # 用途　准备本次配置、分发定义和基础核验记录
-# 参数　args 为解析结果，record 为待填的安装回执或只读报告字典
-# 返回与影响　返回实际目录映射与已验分发定义，原地补齐 record，阈值不符立即失败
-# 上下游　inspect 或 install → describe → 资产检查与资格判定
+# 参数　args 为解析结果，record 为回执或只读报告字典，inspection 为仅限关键字传入的诊断开关
+# 返回与影响　返回目录映射和内存计划，原地补齐 record，阈值不符立即失败
+# 上下游　inspect 或 install → describe → 目录与资产检查
 # 例子与预期　采用完整定义时 items 共 14 项，第 0 项为项目阈值，其后 13 项是外部文件。
-def describe(args, record):  # 纯检查和安装都从同一份定义出发。
+def describe(args, record, *, inspection=False):  # 共用定义解析路径，仅纯检查允许保留依赖不匹配信息继续诊断。
     cfg = c.config(args)  # 从显式文件、本地文件或缺省设置选择配置。
     dirs = c.model_dirs(cfg)  # 验证三个目录键的完整性并统一解析路径。
     record.update(config_sha256=cfg["config_source"]["sha256"],  # 配置变动可通过文件内容摘要追踪。
                   config_file=cfg["config_source"]["file"],  # 记录实际选中的配置文件，未用文件时保留空值。
                   location={k: str(v) for k, v in dirs.items()},  # 使用字符串记录目标目录，便于 JSON 回读。
                   deployment=c.deployment(dirs),  # 区分完全位于工程内与含外部路径的部署。
-                  layout_id=c.layout_id(dirs))  # 把本工程、分发定义和三个目录绑定为同一布局。
-    plan, threshold = c.delivery()  # 读取核准分发定义，同时取出随工程提供的阈值条目。
-    record.update(software_version=plan["software_compat"]["release"],  # 保留与分发定义匹配的软件版本。
+                  layout_id=c.layout_id(dirs))  # 为本机、用户及本工程的目录布局生成标识，防止误用其他现场的登记。
+    plan, threshold = c.delivery(inspection=inspection)  # 按路径组装内存计划并分出工程内阈值，纯检查还要报告依赖差异。
+    record.update(software_version=plan["software_compat"]["release"],  # 记录内存计划依据计算定义确定的软件版本。
                   model_version=plan["model_version"], delivery_sha256=c.DELIVERY,  # 分开记录模型版本和整份分发文件的身份。
                   assets_sha256=plan["assets_sha256"], contract_sha256=plan["contract_sha256"],  # 资产清单与计算定义分别核验，互不替代。
-                  compatibility=plan["software_compat"], licence={"sources": plan["sources"]})  # 兼容信息与许可都是对象，许可中的 sources 列表按来源分别保留使用和再分发依据。
-    record["items"] = [info(threshold)] + [info(row) for row in plan["files"]]  # 三组外部材料为 7 件模型、4 件源码和 2 件随机森林权重，分卷另记。
+                  compatibility=plan["software_compat"], licence={"sources": plan["sources"]})  # 分别保存兼容性报告和三类来源的客观依据，回执不记录个人确认。
+    record["items"] = [info(threshold)] + [info(row) for row in plan["files"]]  # 先放工程阈值，再按 7 件 NTv3、4 件配套源码、2 件 RF 排列，卷号不占用资产行。
     local = record["items"][0]  # 索引 0 固定对应工程内的阈值文件。
     local["action"] = "reused"  # 阈值只从当前工程读取，不从外部模型目录补齐。
     c.setup(matches(c.safe_path(c.ROOT / threshold["path"]), threshold, local),  # 检查安全路径及阈值实物，现场结果写回第 0 项。
             "Project thresholds failed verification")  # 阈值改变时在安装前停止，防止运行判定标准漂移。
-    return dirs, plan  # 返回后仍须分别判断使用资格和外部资产完整性。
+    return dirs, plan  # 返回目标目录与内存计划，调用方还要检查 13 件外部材料。
 
 
 # 用途　盘点三个目标目录并分离合格与不合格项
-# 参数　plan 为分发定义，dirs 为实际目录，items 为回执条目列表，pending 控制是否允许目录中出现待提交标记
+# 参数　plan 为按路径组装的内存计划，dirs 为实际目录，items 为回执条目列表，pending 指是否容许目录中有事务标记
 # 返回与影响　更新实测值，返回缺失或不匹配的清单和回执条目配对列表
 # 上下游　inspect、install → scan → 缺口报告或安装预检
 # 例子与预期　13 件中只有 stage2.joblib 不存在时，返回一对条目且其状态为 missing。
 def scan(plan, dirs, items, *, pending=False):  # 先检查目录边界，再核各文件。
     for key, folder in dirs.items():  # 依次检查每个逻辑目录及其实际位置。
-        names = {r["source_path"] for r in plan["files"] if str(Path(r["path"]).parent) == key}  # 从分发清单提取该组许可出现的文件名。
+        names = {r["source_path"] for r in plan["files"] if str(Path(r["path"]).parent) == key}  # 按资产路径的父目录筛出本组文件名，目录中的未知对象不能冒充所需材料。
         c.validate_directory(folder, names, pending=pending)  # 未知对象、异常链接或不允许的标记都会中止。
     missing = []  # 待处理列表起初为空。
     for row, entry in zip(plan["files"], items[1:], strict=True):  # 跳过已核的阈值，严格对齐 13 件资产和相应回执条目。
@@ -150,25 +164,41 @@ def scan(plan, dirs, items, *, pending=False):  # 先检查目录边界，再核
     return missing  # 返回缺口清单，安装时还要排除禁止覆盖的 invalid。
 
 
-# 用途　只读诊断文件、许可状态与待提交标记
+# 用途　分别诊断完整性、兼容性、本工程登记和技术就绪状态
 # 参数　args 为含配置选择的 --check 参数对象
-# 返回与影响　正常返回 None 并打印检查结果，失败上抛，不写安装回执或启用文件
+# 返回与影响　就绪返回 0，未就绪返回 1，异常交给 main，不联网、不写入、不启用
 # 上下游　main → inspect → 终端和退出状态
-# 例子与预期　资格仍为 pending 时，即使文件全部匹配也不能返回安装成功，main 退出 1。
+# 例子与预期　13 件外部资产和阈值完整且环境兼容，若没有本工程有效回执，则显示 unregistered 和 not_ready，返回 1。
 def inspect(args):  # 该分支不进入登记流程。
     report = {}  # 仅在内存中保留这次只读检查的条目。
-    dirs, plan = describe(args, report)  # 解析目标布局并核验配置与工程阈值。
-    c.check_markers(dirs)  # 若残留标记，必须匹配该次提交的有效回执和请求摘要。
-    gaps = scan(plan, dirs, report["items"], pending=True)  # 允许已经过核查的标记留在原处，不在检查中清场。
-    for item in report["items"]:  # 逐条显示阈值和外部文件的观测值。
-        print(item["status"], item["path"], item["actual_bytes"], item["actual_sha256"])  # 输出清单路径、状态、实际长度和摘要供复查。
-    for source in plan["sources"]:  # 按来源分别说明使用条件和再分发条件。
-        print(source["source_id"], "usage=" + source["usage_status"],  # 列出当前来源和使用状态。
-              "redistribution=" + source["redistribution_status"])  # 同时显示再分发状态，二者不能相互推定。
-    print(f"Verified {len(plan['files']) - len(gaps)}/13 external assets and project threshold.")  # 分母只含外部 13 件，工程阈值另列。
-    c.require_usage(plan)  # 字节合格仍须具备相应使用依据。
-    c.setup(not gaps, "Missing or invalid assets")  # 确认没有缺件或与清单不符的现有文件。
-    print("Inspection only. Registration unchanged.")  # 告知用户本次没有改变登记状态。
+    integrity = compatibility = registration = "unknown"  # 未完成核验的维度保留 unknown，防止把缺少依据误报为已通过。
+    ready = False  # 先将技术就绪设为否，只有各项核查完成后才能改变。
+    try:  # 即使发现异常也要在 finally 中输出已查明的状态。
+        dirs, plan = describe(args, report, inspection=True)  # 只在内存组装配置和检查报告，不申请安装编号。
+        mismatched = report["compatibility"]["mismatched"]  # 读取实际依赖与计算要求之间的差异列表。
+        compatibility = "incompatible" if mismatched else "compatible"  # 差异为空才报告兼容，文件是否完整仍单独检查。
+        if mismatched:  # 有不匹配项时向用户指出具体依赖。
+            print("Missing or incompatible dependencies:", ", ".join(mismatched))  # 列出缺失或版本不合的项目，方便修复环境后复查。
+        for key, source in plan["sources"].items():  # 遍历三个来源的客观获取定义，无需联系上游。
+            print(key, "acquisition=" + source["acquisition"], "access=not_attempted")  # 区分计划中的获取途径与本次访问状态，检查始终未尝试联网。
+        gaps = scan(plan, dirs, report["items"], pending=True)  # 先允许目录内存在事务标记以盘点文件，稍后再核标记的提交依据。
+        integrity = "incomplete" if gaps else "complete"  # 缺失或摘要不符都会造成缺口，完整性与是否登记分开报告。
+        for item in report["items"]:  # 逐条显示阈值和外部文件的观测值。
+            print(item["status"], item["path"], item["actual_bytes"], item["actual_sha256"])  # 输出清单路径、状态、实际长度和摘要供复查。
+        if mismatched:  # 即使所有文件都完整，依赖冲突仍阻止就绪。
+            return 1  # 提前返回 1，仍由 finally 输出各项已知状态。
+        registration = "unregistered"  # 未查到适用于当前布局的有效回执前按未登记处理。
+        c.check_markers(dirs)  # 核对遗留事务标记对应的成功记录，纯检查不清场。
+        if c.registered(dirs):  # 查找本工程可复核的技术登记，旧格式或其他工程的回执不能代用。
+            registration = "registered"  # 仅在回执有效时把登记状态改为已登记。
+            ready = not gaps  # 登记有效且本次没有文件缺口，才能报告就绪。
+    finally:  # 正常返回、提前退出和异常都要显示独立诊断项。
+        if "compatibility" in report and compatibility == "unknown":  # 若前置核验中断，检查内存中是否已经得到了兼容性依据。
+            compatibility = "incompatible" if report["compatibility"]["mismatched"] else "compatible"  # 保留已得到的环境结论，例如依赖兼容但工程阈值损坏。
+            integrity = "incomplete"  # 此时完整的资产核验未通过，不可把部分结果报成完整。
+        print("integrity=" + integrity, "compatibility=" + compatibility,  # 同行列出文件和兼容性，供用户区分缺件与依赖不匹配。
+              "registration=" + registration, "readiness=" + ("ready" if ready else "not_ready"))  # 同时显示登记与就绪状态，完整兼容仍可能未登记。
+    return 0 if ready else 1  # 已就绪退出 0，其他正常完成的检查退出 1，解析错误由外层处理。
 
 
 # 用途　在指定目录持有非阻塞独占锁
@@ -259,15 +289,20 @@ def combine(files, dest, spec, metrics=None):  # 离线单件与在线多卷共�
     os.replace(tmp, dest)  # 仅通过复核后才替换最终缓存路径。
 
 
-# 用途　按清单获取整件或顺序下载并合并分卷
-# 参数　source 为固定来源，row 为目标定义，dest 为缓存路径，item 为当前条目，stats 为本次统计字典
+# 用途　补齐缺失的 RF 整件，或下载并合并有序分卷
+# 参数　source 为 RF 发行来源，row 为组装计划，dest 为缓存路径，item 为目标条目，stats 为本次访问和流量记录
 # 返回与影响　更新获取动作、分卷状态和流量，结果停留在缓存
 # 上下游　stage → download → transfer.fetch 或 combine
 # 例子与预期　按正式清单，stage1.joblib 走整件，stage2.joblib 按 22 卷逐件复核后再验整件。
 def download(source, row, dest, item, stats):  # 分发附件的数量与运行时文件数分别处理。
+    c.setup(row["source_id"] == "rf", "Only RF may be downloaded by this installer")  # 在线分支仅接受 RF，用户自备的权重与配套源码不能进入下载流程。
+    before = stats["network_bytes"]  # 保存本次取件前的累计网络字节数，以识别上次留下的完整残件。
     if row["assembly"] == "single":  # 按分发定义决定是否需要组装。
-        transfer.fetch(url_for(source, row["source_path"]), dest, row, stats)  # 将固定修订或发行标签对应的地址交给传输层。
-        item["action"] = "downloaded"  # 记录本条走整件获取流程，实际网络字节另计。
+        transfer.fetch(url_for(source, row["source_path"]), dest, row, stats)  # 将固定发行版的整件地址传给传输层，由它核验文件长度和摘要。
+        if stats["network_bytes"] == before:  # 本条处理前后字节数不变，说明无需接收新的网络数据。
+            item.update(action="reused", from_cache=True)  # 标记缓存复用，避免把已完整的残件记为重新下载。
+        else:  # 只有实际新增网络字节才记入下载动作。
+            item["action"] = "downloaded"  # 记录本条走整件获取流程，实际网络字节另计。
         return  # 整件无须再进入分卷汇合流程。
     item["action"] = "merged"  # 标注结果来自分卷合并。
     item["parts"] = []  # 为回执准备逐卷观测列表。
@@ -296,7 +331,7 @@ def download(source, row, dest, item, stats):  # 分发附件的数量与运行�
 # 上下游　install → stage → commit
 # 例子与预期　缺两件且一件命中缓存、另一件来自离线目录时，动作分别为 reused 和 imported，网络字节不增加。
 def stage(missing, plan, dirs, origin, key, record):  # 这一步只准备材料，未完成整组登记。
-    sources = {s["source_id"]: s for s in plan["sources"]}  # 用来源编号索引不同仓库与发行标签。
+    sources = plan["sources"]  # 直接使用以 ntv3、vendor 和 rf 为键的来源字典。
     for row, item in missing:  # 每个缺件同时有清单定义和待填回执条目。
         record["current_item"] = row["path"]  # 若途中失败，错误可精确定位到当前对象。
         folder = target(dirs, row).parent  # 用文件最终位置选择同盘缓存。
@@ -326,22 +361,24 @@ def source_tree(source_dir, dirs, plan, missing):  # 指定来源时不能仅验
     origin = c.safe_path(Path(source_dir))  # 复核路径组成并转换为可比较的绝对路径。
     c.setup(origin.is_dir() and os.access(origin, os.R_OK | os.X_OK), "Offline source unavailable")  # 根目录须存在、可读取且可遍历。
     if all(origin / key == folder for key, folder in dirs.items()):  # 比较三组实际路径，以区分完全同址与异址导入。
-        # scan() already verified every target. Never copy back into the same tree.
+        # 前面已逐项核过目标，同一目录不能复制回自身。
         c.setup(not missing, "Incomplete in-place offline assets")  # 同址时复用已完成的目标检查，不能有任何缺口。
         return origin  # 返回根目录供记录对应，同址没有待复制项。
     for folder in (*dirs.values(), c.ROOT / ".install"):  # 逐一检查三组目标及本工程安装记录目录。
         c.setup(origin != folder and origin not in folder.parents and folder not in origin.parents,  # 异址来源与上述目录不能相同，也不能互为上下级。
                 "Offline source must be independent of destination and receipts")  # 防止写入目标或回执时意外改变只读来源。
-    # A supplied source must stand on its own, even when no copies are needed.
+    # 即使所有目标文件都合格，异址来源也必须独立包含全部 13 件。
     for key in dirs:  # 外部完整来源必须具备三组材料。
         source = c.safe_path(origin / key)  # 依次拼出模型、配套代码及 RF 的标准子目录并检查路径。
         c.setup(source.is_dir() and os.access(source, os.R_OK | os.X_OK),  # 单独确认每一组的读取与遍历权限。
-                "Missing or unreadable offline directory: " + key)  # 给出缺失或不可读的逻辑目录名称。
-        c.validate_directory(source, {r["source_path"] for r in plan["files"]  # 以分发清单限定每个目录内允许出现的文件。
+                "Missing or unreadable offline directory: " + key  # 定位离线根中缺失或不可读的逻辑子目录。
+                + (" at " + c.VENDOR_REVISION if key == "vendor/ntv3" else ""))  # 遇到配套源码目录缺失时附上官方获取修订 C，便于用户定位原件。
+        c.validate_directory(source, {r["source_path"] for r in plan["files"]  # 按内存计划限定目录允许的文件名，拒绝无关内容混入。
                                       if str(Path(r["path"]).parent) == key})  # 按逻辑父目录分组，防止把其他组文件混入。
     for row in plan["files"]:  # 即使目标没有缺件，异址来源的 13 件也要逐一验。
+        revision = " at " + c.VENDOR_REVISION if row["source_id"] == "vendor" else ""  # 单件错误也要为配套源码注明修订 C，与历史计算修订 B 区分。
         c.setup(matches(c.safe_path(origin / row["path"]), row),  # 将来源文件和清单中的大小、摘要同时比对。
-                "Offline source missing or invalid: " + row["path"])  # 定位到具体缺件或受损文件后停止，不能改为联网补取。
+                "Offline source missing or invalid: " + row["path"] + revision)  # 报告相对路径及适用的源码修订，离线失败不会转为自动联网。
     return origin  # 完整通过后才把来源交给后续按需复制。
 
 
@@ -375,12 +412,21 @@ def begin_work(record):  # 初次安装与重试都分配独立尝试编号。
     path = c.safe_path(c.ROOT / ".install" / "work" / (key + ".json"), private=True)  # 工作日志位于当前工程，与历史回执分开。
     if path.exists():  # 仅在存在先前尝试时判断是否续接。
         observed(path)  # 先确认日志是稳定、无多重链接的普通文件。
-        previous = c.read_json(path)  # 读取上次留下的请求摘要与尝试编号。
+        previous = c.read_json(path, unique_keys=True)  # 拒绝日志中的重复键，防止后一个编号掩盖前一个值。
         previous_id = previous["install_id"]  # 上次编号稍后用于定位对应回执。
         c.setup(previous["key"] == key and str(uuid.UUID(previous_id)) == previous_id,  # 校验日志内部请求键及编号的 UUID 规范形式。
                 "Untrusted installation journal")  # 不可信记录不能建立续装关系。
         prior = c.safe_path(c.ROOT / ".install" / "receipts" / (previous_id + ".json"), private=True)  # 以旧编号定位同工程的结果记录。
-        if not prior.exists() or c.read_json(prior).get("status") in ("failed", "partial"):  # 缺结束回执或明确失败、部分完成时可保留前次关联。
+        if prior.exists():  # 若历史尝试已经写出回执，须用该回执核实续装关系。
+            observed(prior)  # 先确认旧回执为稳定且边界安全的普通文件。
+            old = c.read_json(prior, unique_keys=True)  # 按唯一键读取，避免歧义字段改变状态判断。
+            c.setup(old.get("schema") == c.RECEIPT_SCHEMA and old.get("install_id") == previous_id  # 同时核对回执格式和日志中的唯一安装编号。
+                    and old.get("request_sha256") == key == c.request_key(old),  # 用旧回执内容重算摘要，要求与记录值和当前请求三者一致。
+                    "Conflicting previous installation receipt")  # 依据冲突时拒绝关联，不能把另一请求的进度当作本次断点。
+            if old.get("status") in ("failed", "partial"):  # 只有失败或部分完成的旧回执可用于续装，已成功的尝试不作断点。
+                record["resumed_from"] = previous_id  # 新编号独立保留，另用 resumed_from 指向可复核的旧编号。
+        else:  # 中断可能早于旧回执落盘，此时依靠已核对的原请求日志。
+            # 若进程在回执生成前中断，原请求日志仍能说明上次尝试的编号。
             record["resumed_from"] = previous_id  # 关联旧尝试，不覆盖它的独立编号和历史回执。
     temp = path.with_name(record["install_id"] + ".tmp")  # 以本次新编号命名暂存日志。
     c.write_json(temp, {"key": key, "install_id": record["install_id"]})  # 只在工作日志内保留请求摘要与本次编号。
@@ -394,8 +440,8 @@ def begin_work(record):  # 初次安装与重试都分配独立尝试编号。
 # 上下游　install → commit → 业务加载前检查和后续重试
 # 例子与预期　首次安装写成功回执时若失败，新增文件退回缓存；已有合格布局重新登记失败时保留先前合法记录。
 def commit(dirs, plan, record, key, missing):  # 在目录锁仍由调用者持有时完成核验和登记。
-    # Only absent names can be added. A marker blocks readers after a process crash.
-    # On a handled error return newly inserted files to the same filesystem's cache.
+    # 只填原来不存在的位置。进程意外退出后，事务标记阻止读取未完成的新集合。
+    # 可捕获的错误会将本轮加入的文件退回同一文件系统的缓存。
     markers, inherited, promoted = [], set(), []  # 分别追踪待清理标记、已有的中断标记和本次已改名文件。
     try:  # 下面任一环节出错，都要依据这些记录处理已完成的修改。
         for folder in dirs.values():  # 所有涉及的目录都要先处理状态标记。
@@ -404,7 +450,7 @@ def commit(dirs, plan, record, key, missing):  # 在目录锁仍由调用者持�
                 prior = c.read_json(marker, unique_keys=True)  # 读取旧标记时拒绝重复键，避免编号或摘要产生歧义。
                 c.setup(prior.get("key") == key, "Rerun the original install command")  # 请求改变后不能接管另一轮未完成的工作。
                 if not missing and prior.get("install_id") and c.registered(dirs, prior["install_id"], key):  # 若目标已齐且旧编号与请求确有成功回执，沿用该有效标记。
-                    # A failed re-registration must not strand a previously committed layout.
+                    # 重登记失败不能破坏上一次已提交的有效布局。
                     markers.append(marker)  # 成功后仍需要尝试清理这个旧标记。
                     inherited.add(marker)  # 若这次登记失败，保留旧标记及其原有成功依据。
                     continue  # 跳过改写标记，避免旧状态依赖本次能否成功。
@@ -439,7 +485,7 @@ def commit(dirs, plan, record, key, missing):  # 在目录锁仍由调用者持�
         for src, dest, row in reversed(promoted):  # 只逆序处理本次已移动的新增文件，保留原本合格的文件。
             c.setup(not os.path.lexists(src) and matches(dest, row), "Interrupted activation; retry")  # 回退前确认缓存目标仍空缺且正式位置内容没有被换掉。
             os.rename(dest, src)  # 把本轮新增文件退回原缓存，给重试保留已核材料。
-        # On failure keep earlier crash markers until the matching rerun succeeds.
+        # 异常退出时保留以前的中断标记，直到同一请求重跑成功。
         for marker in markers:  # 文件回退完成后逐一判断标记是否可清。
             if marker not in inherited:  # 只移除本轮新建的标记，保留继承的阻断状态。
                 marker.unlink()  # 对应新增文件已经回退，可以清除该路径上的新标记。
@@ -448,30 +494,34 @@ def commit(dirs, plan, record, key, missing):  # 在目录锁仍由调用者持�
         try:  # 把每个标记的清场错误独立处理。
             marker.unlink()  # 移除已不再需要的标记。
         except OSError:  # 单个文件删除失败可能使标记仍留在目录中。
-            # The durable receipt already commits this exact marker and layout.
+            # 成功回执已对应本次标记和布局，清理失败不撤销已生效的登记。
             print("Committed. Marker cleanup pending; rerun original command.", file=sys.stderr)  # 提示重跑以便清理，既有登记仍可由编号和摘要核实。
 
 
-# 用途　调度一轮安装的资格、预检、取件和登记
+# 用途　协调本地核验、预检、材料准备和整组登记
 # 参数　args 为解析后的安装参数，record 为本次尝试的可变字典
 # 返回与影响　成功时登记整组并更新回执，发生异常则交给 run 按所在阶段处理
 # 上下游　run → install → describe、stage 和 commit
-# 例子与预期　正式清单使用状态为 pending 时在 eligibility 失败，不进入网络获取或离线导入。
+# 例子与预期　默认安装时仅缺 tokenization_ntv3.py，预检将提示固定修订 C 和缺失文件名，不探测上游或下载源码。
 def install(args, record):  # 每一阶段只有通过后才能进入下一阶段。
     dirs, plan = describe(args, record)  # 先核配置、固定分发定义和项目阈值。
-    record["phase"] = "eligibility"  # 回执记录当前正在判断是否有权使用。
-    c.require_usage(plan)  # 未核准使用的来源在此停止，再分发资格不能代替使用资格。
     record["phase"] = "preflight"  # 接下来检查实际目录、材料和空间。
     key = record["request_sha256"] = c.request_key(record)  # 将本次请求摘要同时用于工作日志、缓存分区和正式回执。
     with ExitStack() as locks:  # 统一管理数量不固定的目录锁，异常时也逐一释放。
         for folder in sorted(dirs.values()):  # 按确定顺序处理已有路径。
             if folder.exists():  # 已存在的目录先加锁，缺失目录在预检后再创建。
                 locks.enter_context(exclusive(folder))  # 当前尝试未结束前不让另一安装者同时修改该目录。
-                marker = c.safe_path(folder / c.PENDING, private=True)  # 在受控目录中寻找此前写入的提交标记。
-                if marker.exists():  # 有未清标记时不能直接按普通目录处理。
-                    c.setup(marker.is_file() and c.read_json(marker).get("key") == key,  # 仅允许相同请求继续处理已有中断状态。
-                            "Unfinished activation; rerun the original command")  # 提示使用原来的配置、来源和获取策略。
+        c.check_markers(dirs, retry_key=key)  # 核查遗留事务，允许同一请求按原策略恢复，禁止借新请求越过未完成登记。
         missing = scan(plan, dirs, record["items"], pending=True)  # 在锁内复查目标并列出未合格的文件。
+        in_place = record["source_dir"] is None or all(  # 没有外部来源或来源与三个目标完全同址时，无法从另一目录补齐配套源码。
+            Path(record["source_dir"]) / rel == dest for rel, dest in dirs.items())  # 逐个比较来源根下的逻辑路径和实际目标，三个都相同才认定同址。
+        vendor = [r["path"] for r, item in missing if r["source_id"] == "vendor"  # 从所有不合格项中单独找出四份配套源码涉及的路径。
+                  and (in_place or item["status"] == "invalid")]  # 原位缺件或现有文件损坏须先处理，异址导入允许补缺但不覆盖坏件。
+        c.setup(not vendor, "Supply original files from InstaDeepAI/ntv3_base_model at "  # 明确告知配套源码的官方仓库，不自动探测或获取这些文件。
+                + c.VENDOR_REVISION + ": " + ", ".join(vendor))  # 列出固定修订 C 和出错文件名，便于用户按原名补齐。
+        if args.offline is None:  # 默认安装虽可按需联网，仍要先核实用户已备妥 NTv3。
+            nt = [r["path"] for r, _ in missing if r["source_id"] == "ntv3"]  # 筛出七件 NTv3 材料中缺失或不合格的路径。
+            c.setup(not nt, "NTv3 automatic download unavailable. Provide official files: " + ", ".join(nt))  # 本版未开放 NTv3 自动获取，提示用户从官方取得并核对材料。
         c.setup(not any(entry["status"] == "invalid" for _, entry in missing),  # 对已经存在但内容损坏的对象不直接覆盖。
                 "Existing file differs; preserve it and select a clean versioned location")  # 保留原文件，提示另用干净的版本化位置。
         c.setup(not (args.offline is True and missing), "Incomplete in-place offline assets")  # 裸离线只核验原有集合，少任何一件都无法登记。
@@ -497,7 +547,7 @@ def install(args, record):  # 每一阶段只有通过后才能进入下一阶�
 # 上下游　run 或 main → diagnostic → 失败报告
 # 例子与预期　diagnostic(KeyboardInterrupt()) 返回 Interrupted，普通 OSError 只显示类型和阶段提示。
 def diagnostic(exc):  # 保留排障线索，同时限制可输出的原始文本。
-    # Only fixed diagnostics, never raw upstream URLs, headers or local config values.
+    # 避免回显含敏感信息的原始网址、请求头和本地配置值。
     if isinstance(exc, c.Error) and exc.code == 11 and not str(exc).startswith(("Invalid JSON:", "Missing /")):  # 配置类已知错误可展示，但排除包含路径的特定提示。
         return str(exc)  # 复用已筛选的设置错误说明。
     if isinstance(exc, transfer._StatusError):  # 传输层的状态异常仅携带 HTTP 状态码和固定建议。
@@ -513,10 +563,11 @@ def diagnostic(exc):  # 保留排障线索，同时限制可输出的原始文�
 # 参数　args 为已排除纯检查的解析结果
 # 返回与影响　返回 0 或 1，按尝试编号留存本工程记录；无法确认回执时明确失败
 # 上下游　main → run → install 和结果处理
-# 例子与预期　指定离线目录而使用资格待核时，回执保留已解析的 source_dir，网络和复制计数为 0，返回 1。
+# 例子与预期　指定离线来源但项目阈值不符时，回执保留已解析的 source_dir，网络和复制字节数为 0，返回 1。
 def run(args):  # 除纯检查外，每次实际尝试都有新编号。
     transport = "online" if args.offline is None else "existing" if args.offline is True else "offline"  # 区分允许按需联网、仅登记现址、从给定离线目录读取。
-    record = dict(schema=1, install_id=str(uuid.uuid4()), started_at=c.utc(), phase="setup",  # 记录结构版本、唯一编号、开始 UTC 及初始阶段。
+    record = dict(schema=c.RECEIPT_SCHEMA, access=dict.fromkeys(c.GROUPS, "not_attempted"),  # 回执使用独立的格式版本，各来源访问状态初始均为未尝试。
+                  install_id=str(uuid.uuid4()), started_at=c.utc(), phase="setup",  # 每次请求另分配安装编号并记录 UTC 起点，首次失败可能在配置阶段。
                   config_source="explicit" if args.config else  # 显式指定配置时即使文件有错也不退回其他配置。
                   "local" if os.path.lexists(c.CFG / "local.json") else "defaults",  # 未显式指定时区分已有 local.json 和工程缺省值。
                   offline_state={"online": "absent", "existing": "bare", "offline": "directory"}[transport],  # 记录原始离线选项形态，便于检查策略与请求是否相符。
@@ -525,9 +576,9 @@ def run(args):  # 除纯检查外，每次实际尝试都有新编号。
                   status="in_progress", activated=False, items=[], network_bytes=0, copied_bytes=0)  # 发出请求不代表启用，初始传输和复制量均为零。
     if isinstance(args.offline, str):  # 只有带 DIR 的 --offline 产生独立的来源路径。
         source = c.safe_path(Path(args.offline))  # 相对路径以启动工作目录为基准，检查链接并规范化。
-        record["source_dir"] = str(source)  # 先留本机定位证据，随后配置、阈值或资格失败也保留此值。
+        record["source_dir"] = str(source)  # 先保留本机解析结果，便于配置或阈值失败时定位请求来源。
         if source == c.ROOT or source in c.ROOT.parents:  # 工程及其上级目录作为来源时还要检查与回执区的关系。
-            # A project root is a legitimate source only for exact in-place reuse.
+            # 仅在三个目录均原地复用时才允许以工程根为离线来源。
             dirs = c.model_dirs(c.config(args))  # 用同一份配置求出三个目标地址。
             c.setup(all(source / k == d for k, d in dirs.items()), "Source overlaps receipt storage")  # 仅接受三组目录都完全同址的特殊情况，避免向来源写入回执。
     receipts = c.safe_path(c.ROOT / ".install" / "receipts", private=True)  # 回执属于本工程，不随共享模型目录混放。
@@ -535,7 +586,7 @@ def run(args):  # 除纯检查外，每次实际尝试都有新编号。
     c.setup(os.access(receipts, os.W_OK | os.X_OK), "Receipt directory is not writable")  # 无法写入证据时不能继续安装。
     with exclusive(c.ROOT):  # 先独占本工程，再由 install 管理具体模型目录的锁。
         try:  # 根据实际失败阶段选择处理方式。
-            install(args, record)  # 进入资格、预检、获取、提交和回执写入流程。
+            install(args, record)  # 按配置、预检、材料准备和提交顺序建立本工程技术登记。
         except (Exception, KeyboardInterrupt) as exc:  # 同时处理常规错误和手动中断。
             if record["phase"] == "receipt":  # 最终登记阶段失败时不能依靠另一份记录宣告成功。
                 print("Receipt or activation incomplete. Do not use new files. Retry original command.",  # 明确提示暂勿使用未完成登记的新文件。
@@ -557,13 +608,12 @@ def run(args):  # 除纯检查外，每次实际尝试都有新编号。
 # 参数　argv 为可选参数列表，省略时使用进程命令行
 # 返回与影响　返回状态码，帮助与语法错误由参数解析器处理
 # 上下游　脚本入口 → main → inspect 或 run → 进程退出
-# 例子与预期　main(['--check']) 在当前使用资格待核时返回 1，不新建回执，参数冲突由解析器退出 2。
+# 例子与预期　main(['--check']) 在完整兼容但尚未登记时返回 1，不新建回执，与 --offline 合用则退出 2。
 def main(argv=None):  # 作为统一的模型维护入口，不参与序列计算。
     args = parse(sys.argv[1:] if argv is None else argv)  # 首先解析参数，避免无效输入触碰安装目录。
     try:  # 捕获无法进入常规登记处理的错误。
         if args.check:  # 纯检查和安装采用独立分支。
-            inspect(args)  # 仅读取配置、已安装对象与资格，结果输出到终端。
-            return 0  # 仅当各项检查都通过时返回 0。
+            return inspect(args)  # 直接返回只读诊断的状态码，不进入安装与回执流程。
         return run(args)  # 安装、复用和导入返回实际登记结果。
     except (Exception, KeyboardInterrupt) as exc:  # 处理检查失败、无法写入安装证据或用户取消。
         print(diagnostic(exc), file=sys.stderr)  # 只展示经过筛选的诊断。

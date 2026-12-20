@@ -12,10 +12,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener  # 控制�
 
 
 _CHUNK = 2 ** 20  # 每次至多读 1 MiB，大文件不整体进内存。
-_HOSTS = {  # 键是清单允许的起始主机，值是该起点允许的跳转集合。
+_HOSTS = {  # 限定每个传输起点的跳转范围，是否允许取件由上层安装器决定。
     "github.com": {"github.com", "objects.githubusercontent.com",  # GitHub 的初始请求也可转向对象存储。
                    "release-assets.githubusercontent.com", "github-releases.githubusercontent.com"},  # 覆盖两种发行附件托管地址。
-    "huggingface.co": {"huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs.hf.co",  # 允许模型仓库转向指定大文件服务。
+    "huggingface.co": {"huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs.hf.co",  # 保留通用传输层的 HF 跳转限制，本版安装器不会为 HF 生成下载请求。
                        "cdn-lfs-us-1.hf.co", "cdn-lfs-eu-1.hf.co", "cas-bridge.xethub.hf.co"},  # 纳入区域存储和桥接服务的确切主机名。
 }  # 两个起点分别限定可用的目标主机。
 
@@ -52,15 +52,15 @@ class _Redirect(HTTPRedirectHandler):  # 给标准重定向处理器加上分发
         return super().redirect_request(req, fp, code, msg, headers, newurl)  # 交给标准库继续处理状态、方法和可转发请求头。
 
 
-# 用途　为一个已知来源发起有超时的请求
+# 用途　按起始主机限制跳转，安装流程只请求 RF 附件
 # 参数　url 为固定对象地址，headers 为本次 GET 的请求头字典
 # 返回与影响　返回可关闭的响应或 HTTPError 对象，可能产生网络流量
 # 上下游　_download → _open → 状态与区间核验
 # 例子与预期　模拟服务返回 403 时，调用者能读到响应状态 403，不将响应正文写进缓存。
 def _open(url, headers):  # 传输逻辑只在这里发出请求。
-    origin = _host(url)  # 区分模型仓库和发行附件的请求策略。
+    origin = _host(url)  # 核实起始主机，当前安装器只会传入 RF 的 GitHub 附件地址。
     request = Request(url, headers=headers)  # 接收上层决定的区间和编码要求。
-    if origin == "huggingface.co" and (token := os.environ.get("HF_TOKEN")):  # 仅向指定模型起点尝试使用进程环境中已有的凭据。
+    if origin == "huggingface.co" and (token := os.environ.get("HF_TOKEN")):  # 仅 HF 起点能读取环境中的访问值，RF 的请求不会进入此分支。
         request.add_unredirected_header("Authorization", f"Bearer {token}")  # 凭据仅用于原请求，不随重定向转发。
     try:  # 使正常响应与 HTTP 状态错误有统一的关闭方式。
         return build_opener(_Redirect(origin)).open(request, timeout=60)  # 套用当前起点的跳转限制，阻塞操作超时值为 60 秒。
@@ -93,7 +93,7 @@ def _size(path):  # 检查结果区分缺失与零长度。
 # 上下游　_receive → _writer → 写入数据或断点元数据
 # 例子与预期　原有 8 字节且 offset=8 时从第 9 字节写入；传入 7 会因长度变化被拒绝。
 def _writer(path, offset=0):  # 数据文件可追加，断点记录默认从头改写。
-    # Recheck the open descriptor after the network wait and before truncation.
+    # 网络等待期间文件可能变化，截断前再次检查已打开的文件描述符。
     flags = os.O_WRONLY | os.O_CREAT | os.O_NONBLOCK | os.O_NOFOLLOW  # 写入时允许新建，不跟随末级链接，避免阻塞在管道等对象上。
     stream = os.fdopen(os.open(path, flags, 0o600), "wb")  # 新建时仅给所有者读写权限，用二进制流包装已打开的描述符。
     try:  # 流已建立，后续检查出错要释放它。
@@ -198,7 +198,7 @@ def _receive(response, part, state, identity, size, offset, digest, metrics):  #
 
 # 用途　决定续传、整件重取或报告失败
 # 参数　url 为对象地址，part、state 为残件和断点路径，identity 为请求摘要，size 为清单总长，metrics 为传输统计字典
-# 返回与影响　通过响应检查后写入临时数据；不合格的续传响应可触发一次完整请求
+# 返回与影响　按可验证的区间接收数据并更新网络字节数，有访问表时另记 RF 传输结果，失败上抛
 # 上下游　fetch → _download → _receive
 # 例子与预期　从 60 续传总长 100 的对象时，206 应返回 bytes 60-99/100；若起点为 61 则改为完整请求。
 def _download(url, part, state, identity, size, metrics):  # 从本地证据和远端响应共同判断可用区间。
@@ -207,13 +207,16 @@ def _download(url, part, state, identity, size, metrics):  # 从本地证据和�
         headers = {"Accept-Encoding": "identity"}  # 要求直接传输对象字节，便于对照大小与偏移。
         if offset:  # 只有非零断点才提出区间请求。
             headers.update({"Range": f"bytes={offset}-", "If-Range": tag})  # 从尚未写入的位置开始读取，并要求远端核对强标签。
+        # 命中缓存会提前返回。这里记录网络访问结果，文件完整性另验。
+        if "access" in metrics:  # 安装回执提供来源访问表，单独调用传输函数时也允许只统计字节。
+            metrics["access"]["rf"] = "failed"  # 发起 RF 请求前先记为失败，连接或接收中断时不能误报成功。
         with _open(url, headers) as response:  # 每次尝试结束都关闭相应响应流。
             status = response.status  # 先判断返回整件、部分内容还是错误。
             if offset and status in (206, 412, 416):  # 分别处理分段响应、前提不满足和区间无效。
                 if (status != 206 or _header(response, "ETag") != tag  # 续写要求服务端接受区间且版本标签一致。
                         or _header(response, "Content-Length") not in (None, str(size - offset))  # 如果声明内容长度，必须精确等于剩余字节数。
                         or _header(response, "Content-Range") != f"bytes {offset}-{size - 1}/{size}"):  # 响应区间必须从断点延续至最后一个字节，且总长匹配。
-                    # Retry once without Range. Never append to an unconfirmed prefix.
+                    # 未确认前缀对应的区间时不追加，去掉 Range 后尝试一次完整请求。
                     offset, digest = 0, hashlib.sha256()  # 放弃旧前缀的累计值，下轮不再发区间请求。
                     continue  # 先关闭本次响应，避免混用两个对象的字节。
             elif status == 200 and _header(response, "Content-Range") is None:  # 服务端返回不含区间头的整件时直接使用该响应。
@@ -221,6 +224,8 @@ def _download(url, part, state, identity, size, metrics):  # 从本地证据和�
             else:  # 其余状态或头部组合不满足接收条件。
                 raise _StatusError(f"HTTP {int(status)}; check source and access")  # 只传递状态码和固定排查方向，避免泄露签名地址。
             _receive(response, part, state, identity, size, offset, digest, metrics)  # 分块落盘，并把新增网络字节计入本次尝试。
+            if "access" in metrics:  # 完整接收后才更新访问结果，命中本地缓存时不会走到这里。
+                metrics["access"]["rf"] = "success"  # 只确认 RF 传输成功，内容是否可用还要看长度和 SHA-256。
             return  # 已完整接收，交给调用方核对清单摘要。
 
 
@@ -252,7 +257,7 @@ def fetch(url, dest, expected, metrics):  # 对整件和单个 RF 分卷采用�
     except _StatusError:  # HTTP 状态错误已经过滤了原始地址。
         raise  # 原样上抛，让用户区分访问失败和传输损坏。
     except (OSError, ValueError, HTTPException):  # 合并处理本地读写、内容验证和 HTTP 协议异常。
-        # Signed redirect URLs, proxy details and headers must never enter receipts.
+        # 签名跳转地址、代理信息和请求头都不应写入回执。
         raise OSError("Transfer failed; check access, source and cache, then retry") from None  # 屏蔽可能含敏感参数的底层异常链。
     if _size(part) != size or _digest(part).hexdigest() != checksum:  # 在改名之前复核整个文件，包括此前已存在的字节。
         raise ValueError("Downloaded file failed SHA-256 verification")  # 摘要或长度不符时拒绝形成可用缓存。
