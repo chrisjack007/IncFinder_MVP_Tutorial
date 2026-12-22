@@ -71,7 +71,7 @@ def result(*args, code=0):  # 一次调用必须能对应到唯一新增的登�
 # 参数　tmp_path 为独立临时目录，monkeypatch 管理临时替换
 # 返回与影响　返回含 work、source、blobs、plan、assets 和 pin 的对象，结束后还原补丁
 # 上下游　pytest → 微型清单与离线来源 → 各安装用例
-# 例子与预期　tiny.source 下含 13 件合成外部文件，默认不允许联网。
+# 例子与预期　tiny.source 下含 模拟 NTv3 的 7 个文件、4 个源码文件和 2 个 RF 权重，默认不允许联网。
 @pytest.fixture  # 每项测试独享一套合成资产及可还原的运行条件。
 def tiny(tmp_path, monkeypatch):  # 以极小字节串替代模型，保留正式清单的文件和分卷结构。
     work = tmp_path / "demo root"  # 带空格的目录名也要作为单一路径处理。
@@ -141,7 +141,7 @@ def populate(folder):  # 预置一整套尚无回执的文件。
 # 参数　cfg 为可选配置字典，缺省使用工程目录
 # 返回与影响　无返回值，仅核清单和登记，不运行模型
 # 上下游　成功登记 → verified_assets → 两阶段资产计数
-# 例子与预期　assert_active() 要求编码 11 件，预测 3 件。
+# 例子与预期　assert_active() 要求编码时核对 NTv3 的 7 个文件和 4 个源码文件，预测时核对 2 个 RF 权重及工程阈值。
 def assert_active(cfg=None):  # 检查业务在实际载入前能否取得全套已核材料。
     assert len(c.verified_assets(cfg or {}, "encode")) == 11  # 编码端包括 7 件模型配套材料和 4 件实现源码。
     assert len(c.verified_assets(cfg or {}, "predict")) == 3  # 预测端还须计入工程阈值，与两个权重合计三件。
@@ -594,7 +594,7 @@ def test_c3_new_failure_previous_layout(tiny, monkeypatch):  # 切换到新部�
     populate(tiny.source)  # 在默认布局放置材料。
     result("--offline")  # 先完成旧版本登记。
     old = snapshot(c.ROOT / "models")  # 保留已启用模型的字节与时间基线。
-    put(Path("next.json"), {k: "next/" + d for k, d in c.MODEL_DIRS.items()})  # 为三个目录统一增加独立的 next 前缀。
+    put(Path("next.json"), {k: "next/" + d for k, d in c.MODEL_DIRS.items()})  # 为NTv3 模型目录、配套源码目录和 RF 目录统一增加独立的 next 前缀。
     with monkeypatch.context() as patch:  # 只在更新新位置时注入故障。
         patch.setattr(mi, "save_receipt", fail_receipt)  # 阻止新登记最终保存。
         assert mi.main(["--offline", str(tiny.source), "--config", "next.json"]) == 1  # 以同一来源导入到新配置，预期更新失败。
@@ -1129,7 +1129,7 @@ def test_fix3_full_source_required(tiny, complete, damage):  # 即使某件目�
 # 参数　tiny 为完整来源，complete 控制目标，monkeypatch 记录检查路径
 # 返回与影响　无返回值，核对来源覆盖和有效复制字节
 # 上下游　观察文件检查 → 异址导入 → 目标复核
-# 例子与预期　目标齐全时检查所有 13 件，复制量仍为 0。
+# 例子与预期　目标齐全时检查所有 NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重，复制量仍为 0。
 @pytest.mark.parametrize("complete", [True, False])  # 分别设置目标无缺件和只缺末件。
 def test_fix3_full_source_selective_copy(tiny, complete, monkeypatch):  # 核验读取范围与实际复制量各自符合要求。
     populate(tiny.source)  # 预置完整目标。
@@ -1163,7 +1163,7 @@ def test_fix3_full_source_selective_copy(tiny, complete, monkeypatch):  # 核验
 # 参数　tiny 为模拟安装树，monkeypatch 暂时阻止删除
 # 返回与影响　返回成功回执，标记留在各目标目录
 # 上下游　清场故障夹具 → 只读检查或损坏测试
-# 例子与预期　leave_markers 后三个目录各保留一个标记。
+# 例子与预期　leave_markers 后NTv3 模型目录、配套源码目录和 RF 目录各保留一个标记。
 def leave_markers(tiny, monkeypatch):  # 保留已提交的有效回执和未删除的标记。
     original = Path.unlink  # 备份删除操作，其余文件仍照常处理。
 

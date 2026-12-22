@@ -41,7 +41,7 @@ def check(capsys, code, *expected, args=()):  # 将退出码、终端输出和�
 # 上下游　目标已齐 → 只读检查 → 登记 → 业务预检
 # 例子与预期　首次检查退出 1，原地登记后检查退出 0。
 def test_f01_complete_requires_local_registration(tiny, capsys):  # 用同一套材料检验 PUB-F01 的登记前后状态。
-    populate(tiny.source)  # 将十三份外部小样放入默认位置，暂时不写安装回执。
+    populate(tiny.source)  # 将模拟 NTv3 的 7 个文件、4 个源码文件和 2 个 RF 权重放入默认位置，暂时不写安装回执。
     check(capsys, 1, "integrity=complete", "compatibility=compatible",  # 此时完整性和环境兼容性均通过，纯检查仍应返回 1。
           "registration=unregistered", "readiness=not_ready")  # 诊断应明确缺少本工程登记，避免用户误以为要重新下载。
     with pytest.raises(c.Error):  # 只读检查不能给业务端授予启用状态。
@@ -356,7 +356,7 @@ def test_rf_part_integrity(tiny, local, failure):  # 区分定义本身无效与
 # 返回与影响　无返回值，核对诊断、回执和目录没有泄漏或误建
 # 上下游　本地配置 → 路径解析 → 提前拒绝
 # 例子与预期　若 rf_dir 误填带查询串的网址，回执不应记录 location。
-@pytest.mark.parametrize("key", ["nt_dir", "rf_dir", "vendor_dir"])  # 三个目录键均可能误填带凭据的地址，逐一覆盖。
+@pytest.mark.parametrize("key", ["nt_dir", "rf_dir", "vendor_dir"])  # nt_dir、vendor_dir、rf_dir 这三个键均可能误填带凭据的地址，逐一覆盖。
 def test_config_rejects_signed_url_before_recording_layout(tiny, capsys, key):  # 要求在计算目标布局前就排除带敏感信息的网址。
     values = dict(c.MODEL_DIRS)  # 复制默认三键，避免改写公共模块中的目录定义。
     values[key] = "https://example.invalid/assets?private-example"  # 仅替换一个路径，用虚构查询值追踪可能的泄漏。

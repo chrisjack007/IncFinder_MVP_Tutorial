@@ -234,10 +234,10 @@ def path_for(value):  # 统一相对路径基准。
 # 参数　options 为已解析选项，含 config，业务调用还可指定 device、batch_size
 # 返回与影响　返回配置字典并记录文件身份和显式覆盖。目录部分填写时报 11
 # 上下游　命令行解析 → config → 安装位置或计算资源计划
-# 例子与预期　本机批量为 2 且本次 --batch-size 1 时生效值为 1。三个目录键全缺时沿用工程内布局。
+# 例子与预期　本机批量为 2 且本次 --batch-size 1 时生效值为 1。nt_dir、vendor_dir、rf_dir 这三个键全缺时沿用工程内布局。
 def config(options):  # 同时供安装和业务入口解析本机资源。
     data = {  # 先建立无本机文件时的资源配置。
-        "device": "cpu",  # 默认不假定存在显卡。
+        "device": "cuda",  # 只选定缺省值，不在解析配置时探测显卡。
         "batch_size": 1,  # 保守地每批一个单位。
         "threads": 4,  # 限制基础库线程数。
         "rf_block": 512,  # 森林每块最多 512 行。
@@ -271,11 +271,11 @@ def config(options):  # 同时供安装和业务入口解析本机资源。
     for k in ("batch_size", "threads", "max_batch_bases", "rf_block"):  # 逐一核准资源限制。
         require(type(data[k]) is int and data[k] > 0, f"Invalid {k}", 11)  # 正整数不包括布尔值。
     require(data["device"] in ("cpu", "cuda"), "Invalid device", 11)  # 设备只可取两种已支持值。
-    for key in ("nt_dir", "vendor_dir", "rf_dir", "run_root"):  # 检查配置指定的三个模型位置和运行根目录。
+    for key in ("nt_dir", "vendor_dir", "rf_dir", "run_root"):  # 检查配置指定的NTv3 模型、配套源码、RF 权重位置和运行根目录。
         if key in data:  # 此处只验已有值，三键是否齐全交给 model_dirs。
             require(isinstance(data[key], str) and data[key].strip(), "Invalid " + key, 11)  # 不允许用空白伪装已配置。
     model_dirs(data)  # 先验完整性，避免补默认值时把半份外部配置混入工程内目录。
-    for key, default in MODEL_DIRS.items():  # 三个模型键都没给时使用工程内布局。
+    for key, default in MODEL_DIRS.items():  # nt_dir、vendor_dir、rf_dir都没给时使用工程内布局。
         data.setdefault(key, default)  # 仅补缺省键，保留显式提供的路径文本。
     return data  # 安装工具和计算入口共用这份已检查的资源配置。
 
@@ -316,7 +316,7 @@ def safe_path(path, *, private=False):  # 路径检查覆盖目标本身及全�
 # 用途　把配置键映射到清单目录和实际位置
 # 参数　cfg 为配置字典，nt_dir、vendor_dir、rf_dir 应全有或全无
 # 返回与影响　返回以清单相对目录为键、绝对 Path 为值的三项字典
-# 上下游　config 或安装与加载入口 → model_dirs → 定位 13 个外部件
+# 上下游　config 或安装与加载入口 → model_dirs → 定位 NTv3 的 7 个文件、4 个源码文件及两份 RF 权重
 # 例子与预期　默认布局下 model_dirs({})['models/rf'] 指向工程下的 models/rf，仅给 rf_dir 会报 11。
 def model_dirs(cfg):  # 生成清单目录到实际模型位置的对应表。
     keys = MODEL_DIRS.keys() & cfg.keys()  # 仅关注三项模型目录设置，排除设备和批量等资源参数。
@@ -335,7 +335,7 @@ def model_dirs(cfg):  # 生成清单目录到实际模型位置的对应表。
             setup(path.relative_to(ROOT).parts[0] not in ("config", "tests", "scripts", "tools"),  # 取工程下第一级子目录，保护配置、测试、脚本与工具。
                   "Model directory overlaps project files")  # 拦截可能污染软件文件的布局。
         setup(not path.exists() or path.is_dir(), "Expected model directory")  # 新目录可以尚未创建，已有同名文件会引起冲突。
-        setup(all(path != old and path not in old.parents and old not in path.parents  # 拒绝三个目标指向同一处，或彼此为父子目录。
+        setup(all(path != old and path not in old.parents and old not in path.parents  # 拒绝NTv3 模型、配套源码和 RF 权重目录指向同一处，或彼此为父子目录。
                   for old in dirs.values()), "Overlapping model directories")  # 与所有已接受的位置逐一比较。
         dirs[default] = path  # 即使使用自定义物理位置，索引键仍按清单相对目录填写。
     return dirs  # 后续可按模型文件在清单中的父路径定位。
@@ -464,7 +464,7 @@ def delivery(*, inspection=False):  # 明确区分只读诊断与真正要登记
               and isinstance(row["sha256"], str) and re.fullmatch("[0-9a-f]{64}", row["sha256"]),  # 核摘要的字符串类型和 SHA-256 书写格式。
               "Invalid or duplicate asset")  # 这一层发现结构错误时不进入复制或网络阶段。
         inventory[row["path"]] = row  # 保留这一项的完整身份供后续按路径查找。
-    setup(len(inventory) == 14 and "config/thresholds.tsv" in inventory, "Invalid inventory count")  # 13 件外部材料之外还须有工程内阈值。
+    setup(len(inventory) == 14 and "config/thresholds.tsv" in inventory, "Invalid inventory count")  # NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重之外还须有工程内阈值。
     files = []  # 组装传给安装器的有序明细，不回写公开清单。
     for source_id, (folder, names) in GROUPS.items():  # 固定先查七个模型文件，再查四份源码和两个权重。
         for name in names:  # 组内使用约定的文件顺序，保留原名。
@@ -481,12 +481,12 @@ def delivery(*, inspection=False):  # 明确区分只读诊断与真正要登记
     compat = dict(release=spec["release"], schema_version=spec["schema_version"],  # 从计算定义取软件发行和接口版本，避免手工保留第二份数字。
                   stages={key: spec[key]["version"] for key in STAGES},  # 将各阶段版本纳入技术回执，便于发现阶段变更。
                   runtime=runtime, mismatched=mismatched)  # 登记当时的环境也参与后续一致性核对。
-    return dict(plan, files=files, model_version=assets["version"],  # 返回内存计划，其中包含 13 件外部材料及模型版本。
+    return dict(plan, files=files, model_version=assets["version"],  # 返回内存计划，其中包含 NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重及模型版本。
                 software_compat=compat), inventory["config/thresholds.tsv"]  # 第二个返回值专供工程内阈值核对，写回执时放在首项。
 
 
 # 用途　区分同一模型目录在不同工程和机器上的登记
-# 参数　dirs 是三个模型目录的路径映射
+# 参数　dirs 是NTv3 模型目录、配套源码目录与 RF 目录的路径映射
 # 返回与影响　返回绑定主机、有效用户、工程、分发摘要和路径的摘要，不保存原始机器号
 # 上下游　创建或复核回执 → layout_id → 登记匹配
 # 例子与预期　两工程指向同一套模型时摘要不同，不能把一份成功回执复制给另一工程。
@@ -679,7 +679,7 @@ def valid_registration(record, identifier, dirs, plan, threshold):  # 判断一�
         and type(record.get("schema")) is int and record["schema"] == RECEIPT_SCHEMA  # 登记有独立的回执格式号，旧版回执不能通过。
         and record.get("install_id") == identifier and _valid_times(record)  # 外部查找编号须匹配，时间也要有效。
         and record.get("layout_id") == layout_id(dirs)  # 校验本工程、清单与实际位置的组合摘要。
-        and record.get("location") == {k: str(v) for k, v in dirs.items()}  # 还需逐一比对三个目录的完整路径文本。
+        and record.get("location") == {k: str(v) for k, v in dirs.items()}  # 还需逐一比对NTv3 模型目录、配套源码目录和 RF 目录的完整路径文本。
         and record.get("model_version") == plan["model_version"]  # 防止使用别的模型版本留下的登记。
         and record.get("software_version") == plan["software_compat"]["release"]  # 用计算定义中派生的软件版本核对登记。
         and record.get("compatibility") == plan["software_compat"]  # 兼容对象还包含模式和各阶段版本，不能只比较软件版本。
@@ -787,7 +787,7 @@ def asset_rows():  # 读取受固定摘要保护的资产目录。
 def verified_assets(cfg, stage):  # 只给下游加载器返回经核对的实际路径。
     try:  # 先核准整套环境是否可用，再验本阶段实际读取的文件。
         plan, threshold = delivery()  # 取得受信计划与独立阈值项，准备核本次用到的真实文件。
-        dirs = model_dirs(cfg)  # 安装和运行按同一套规则定位三个目录。
+        dirs = model_dirs(cfg)  # 安装和运行按同一套规则定位NTv3 模型目录、配套源码目录和 RF 目录。
         path = safe_path(ROOT / threshold["path"])  # 编码和预测都先检查项目阈值的位置，不允许链接。
         setup(path.is_file() and path.stat().st_nlink == 1  # 要求存在且只有一个硬链接的普通文件。
               and path.stat().st_size == threshold["size_bytes"] and sha(path) == threshold["sha256"],  # 同时比较字节数与完整摘要，防止同长替换。

@@ -124,10 +124,10 @@ def info(row):  # 先保留预期身份，再填充核验结果。
 # 参数　args 为解析结果，record 为回执或只读报告字典，inspection 为仅限关键字传入的诊断开关
 # 返回与影响　返回目录映射和内存计划，原地补齐 record，阈值不符立即失败
 # 上下游　inspect 或 install → describe → 目录与资产检查
-# 例子与预期　采用完整定义时 items 共 14 项，第 0 项为项目阈值，其后 13 项是外部文件。
+# 例子与预期　采用完整定义时 items 共 14 项，第 0 项为项目阈值，后续依次为 NTv3 的 7 个文件、4 个源码文件和 2 个 RF 权重。
 def describe(args, record, *, inspection=False):  # 共用定义解析路径，仅纯检查允许保留依赖不匹配信息继续诊断。
     cfg = c.config(args)  # 从显式文件、本地文件或缺省设置选择配置。
-    dirs = c.model_dirs(cfg)  # 验证三个目录键的完整性并统一解析路径。
+    dirs = c.model_dirs(cfg)  # 验证nt_dir、vendor_dir、rf_dir 这三个键的完整性并统一解析路径。
     record.update(config_sha256=cfg["config_source"]["sha256"],  # 配置变动可通过文件内容摘要追踪。
                   config_file=cfg["config_source"]["file"],  # 记录实际选中的配置文件，未用文件时保留空值。
                   location={k: str(v) for k, v in dirs.items()},  # 使用字符串记录目标目录，便于 JSON 回读。
@@ -143,20 +143,20 @@ def describe(args, record, *, inspection=False):  # 共用定义解析路径，�
     local["action"] = "reused"  # 阈值只从当前工程读取，不从外部模型目录补齐。
     c.setup(matches(c.safe_path(c.ROOT / threshold["path"]), threshold, local),  # 检查安全路径及阈值实物，现场结果写回第 0 项。
             "Project thresholds failed verification")  # 阈值改变时在安装前停止，防止运行判定标准漂移。
-    return dirs, plan  # 返回目标目录与内存计划，调用方还要检查 13 件外部材料。
+    return dirs, plan  # 返回目标目录与内存计划，调用方还要检查 NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重。
 
 
-# 用途　盘点三个目标目录并分离合格与不合格项
+# 用途　盘点NTv3 模型、配套源码与 RF 的存放目录并分离合格与不合格项
 # 参数　plan 为按路径组装的内存计划，dirs 为实际目录，items 为回执条目列表，pending 指是否容许目录中有事务标记
 # 返回与影响　更新实测值，返回缺失或不匹配的清单和回执条目配对列表
 # 上下游　inspect、install → scan → 缺口报告或安装预检
-# 例子与预期　13 件中只有 stage2.joblib 不存在时，返回一对条目且其状态为 missing。
+# 例子与预期　NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重中只有 stage2.joblib 不存在时，返回一对条目且其状态为 missing。
 def scan(plan, dirs, items, *, pending=False):  # 先检查目录边界，再核各文件。
     for key, folder in dirs.items():  # 依次检查每个逻辑目录及其实际位置。
         names = {r["source_path"] for r in plan["files"] if str(Path(r["path"]).parent) == key}  # 按资产路径的父目录筛出本组文件名，目录中的未知对象不能冒充所需材料。
         c.validate_directory(folder, names, pending=pending)  # 未知对象、异常链接或不允许的标记都会中止。
     missing = []  # 待处理列表起初为空。
-    for row, entry in zip(plan["files"], items[1:], strict=True):  # 跳过已核的阈值，严格对齐 13 件资产和相应回执条目。
+    for row, entry in zip(plan["files"], items[1:], strict=True):  # 跳过已核的阈值，严格对齐 NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重和相应回执条目。
         if matches(target(dirs, row), row, entry):  # 按配置映射到磁盘，并把实测状态写进 entry。
             entry["action"] = "reused"  # 合格原件保留，后续无须重复获取。
         else:  # 未命中可能是缺件，也可能是已有文件损坏。
@@ -168,7 +168,7 @@ def scan(plan, dirs, items, *, pending=False):  # 先检查目录边界，再核
 # 参数　args 为含配置选择的 --check 参数对象
 # 返回与影响　就绪返回 0，未就绪返回 1，异常交给 main，不联网、不写入、不启用
 # 上下游　main → inspect → 终端和退出状态
-# 例子与预期　13 件外部资产和阈值完整且环境兼容，若没有本工程有效回执，则显示 unregistered 和 not_ready，返回 1。
+# 例子与预期　NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重和阈值完整且环境兼容，若没有本工程有效回执，则显示 unregistered 和 not_ready，返回 1。
 def inspect(args):  # 该分支不进入登记流程。
     report = {}  # 仅在内存中保留这次只读检查的条目。
     integrity = compatibility = registration = "unknown"  # 未完成核验的维度保留 unknown，防止把缺少依据误报为已通过。
@@ -367,7 +367,7 @@ def source_tree(source_dir, dirs, plan, missing):  # 指定来源时不能仅验
     for folder in (*dirs.values(), c.ROOT / ".install"):  # 逐一检查三组目标及本工程安装记录目录。
         c.setup(origin != folder and origin not in folder.parents and folder not in origin.parents,  # 异址来源与上述目录不能相同，也不能互为上下级。
                 "Offline source must be independent of destination and receipts")  # 防止写入目标或回执时意外改变只读来源。
-    # 即使所有目标文件都合格，异址来源也必须独立包含全部 13 件。
+    # 即使所有目标文件都合格，异址来源也必须独立包含全部 NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重。
     for key in dirs:  # 外部完整来源必须具备三组材料。
         source = c.safe_path(origin / key)  # 依次拼出模型、配套代码及 RF 的标准子目录并检查路径。
         c.setup(source.is_dir() and os.access(source, os.R_OK | os.X_OK),  # 单独确认每一组的读取与遍历权限。
@@ -375,7 +375,7 @@ def source_tree(source_dir, dirs, plan, missing):  # 指定来源时不能仅验
                 + (" at " + c.VENDOR_REVISION if key == "vendor/ntv3" else ""))  # 遇到配套源码目录缺失时附上官方获取修订 C，便于用户定位原件。
         c.validate_directory(source, {r["source_path"] for r in plan["files"]  # 按内存计划限定目录允许的文件名，拒绝无关内容混入。
                                       if str(Path(r["path"]).parent) == key})  # 按逻辑父目录分组，防止把其他组文件混入。
-    for row in plan["files"]:  # 即使目标没有缺件，异址来源的 13 件也要逐一验。
+    for row in plan["files"]:  # 即使目标没有缺件，异址来源的 NTv3 的 7 个模型及配套文件、4 个配套源码文件和 2 个 RF 权重也要逐一验。
         revision = " at " + c.VENDOR_REVISION if row["source_id"] == "vendor" else ""  # 单件错误也要为配套源码注明修订 C，与历史计算修订 B 区分。
         c.setup(matches(c.safe_path(origin / row["path"]), row),  # 将来源文件和清单中的大小、摘要同时比对。
                 "Offline source missing or invalid: " + row["path"] + revision)  # 报告相对路径及适用的源码修订，离线失败不会转为自动联网。
@@ -513,7 +513,7 @@ def install(args, record):  # 每一阶段只有通过后才能进入下一阶�
                 locks.enter_context(exclusive(folder))  # 当前尝试未结束前不让另一安装者同时修改该目录。
         c.check_markers(dirs, retry_key=key)  # 核查遗留事务，允许同一请求按原策略恢复，禁止借新请求越过未完成登记。
         missing = scan(plan, dirs, record["items"], pending=True)  # 在锁内复查目标并列出未合格的文件。
-        in_place = record["source_dir"] is None or all(  # 没有外部来源或来源与三个目标完全同址时，无法从另一目录补齐配套源码。
+        in_place = record["source_dir"] is None or all(  # 没有外部来源或来源与NTv3 模型、配套源码和 RF 权重目录完全同址时，无法从另一目录补齐配套源码。
             Path(record["source_dir"]) / rel == dest for rel, dest in dirs.items())  # 逐个比较来源根下的逻辑路径和实际目标，三个都相同才认定同址。
         vendor = [r["path"] for r, item in missing if r["source_id"] == "vendor"  # 从所有不合格项中单独找出四份配套源码涉及的路径。
                   and (in_place or item["status"] == "invalid")]  # 原位缺件或现有文件损坏须先处理，异址导入允许补缺但不覆盖坏件。
@@ -578,8 +578,8 @@ def run(args):  # 除纯检查外，每次实际尝试都有新编号。
         source = c.safe_path(Path(args.offline))  # 相对路径以启动工作目录为基准，检查链接并规范化。
         record["source_dir"] = str(source)  # 先保留本机解析结果，便于配置或阈值失败时定位请求来源。
         if source == c.ROOT or source in c.ROOT.parents:  # 工程及其上级目录作为来源时还要检查与回执区的关系。
-            # 仅在三个目录均原地复用时才允许以工程根为离线来源。
-            dirs = c.model_dirs(c.config(args))  # 用同一份配置求出三个目标地址。
+            # 仅在NTv3 模型目录、配套源码目录和 RF 目录均原地复用时才允许以工程根为离线来源。
+            dirs = c.model_dirs(c.config(args))  # 用同一份配置求出NTv3 模型、配套源码和 RF 权重的路径。
             c.setup(all(source / k == d for k, d in dirs.items()), "Source overlaps receipt storage")  # 仅接受三组目录都完全同址的特殊情况，避免向来源写入回执。
     receipts = c.safe_path(c.ROOT / ".install" / "receipts", private=True)  # 回执属于本工程，不随共享模型目录混放。
     receipts.mkdir(parents=True, exist_ok=True)  # 准备保存结果的私有目录，允许之前已有历史回执。

@@ -199,7 +199,7 @@ def save_features(out, units, total, cfg, context, monitor):  # 完成编码并�
         raise Error(11, str(exc)) from exc  # 返回环境错误 11。
     device = cfg["device"]  # 实际设备由最终生效配置决定。
     if device == "cuda":  # 显卡专用设置只在请求 CUDA 时启用。
-        require(torch.cuda.is_available(), "CUDA unavailable", 11)  # 不允许缺显卡时隐式切换处理器。
+        require(torch.cuda.is_available(), "CUDA unavailable for NTv3. Check the GPU and PyTorch, or use --device cpu on a new run or step encode. Resume keeps its original plan.", 11)  # 不允许缺显卡时隐式切换处理器。
         torch.backends.cuda.matmul.allow_tf32 = False  # 关闭矩阵乘的 TF32 路径。
         torch.backends.cudnn.allow_tf32 = False  # 卷积同样坚持单精度口径。
         torch.backends.cudnn.benchmark = False  # 避免按输入形状动态搜索内核。

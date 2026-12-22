@@ -372,7 +372,7 @@ def test_binary64_and_empty_length(tmp_path):  # 精度回读和空长度。
 # 例子与预期　用 -k test_t6x 选例，两种模式均交付 6×38，行号 4 失败，末条有单个手工命中。
 @pytest.mark.parametrize("mode", ["direct", "weighted"])  # 两个模式共享原始六条记录。
 def test_t6x(mode, tmp_path):  # 用模拟数据先验写表接口。
-    records = list(reader.iter_records(ROOT / "examples/T6.fasta"))  # 读 T6 正文，后续概率人工构造。
+    records = list(reader.iter_records(ROOT / "inputs/T6.fasta"))  # 读 T6 正文，后续概率人工构造。
     weighted = mode == "weighted"  # 不同模式有不同计算行数。
     data = (  # 用受控结果复现故障口径。
         observations([0.1, 0.9, 0.8, 0.8, 0.8], [(1, 0), (4, 1)], (2, 3))  # 加权有五个特征位置。

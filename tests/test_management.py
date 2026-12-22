@@ -466,3 +466,110 @@ def test_reject_reserved_names_and_conflicting_setup(tmp_path):  # 拒绝个人�
         "--out-dir",  # 故障只来自输出根。
         p,  # 故意填入已有练习目录。
     )  # 新目录不得建在旧结果内。
+
+
+@pytest.mark.parametrize("saved, override, chosen", [  # 每行是一组配置设备、命令覆盖与最终设备。
+    (None, None, "cuda"),  # 空目录、无参数时选择显卡，不能靠本机恰好有卡蒙混过关。
+    ("cpu", None, "cpu"),  # 旧配置明写 CPU 时保持用户选择。
+    ("cuda", "cpu", "cpu"),  # 一次性 CPU 参数应盖过配置。
+    ("cpu", "cuda", "cuda"),  # 反向覆盖也必须成立。
+])  # 四组分别生成独立测试。
+def test_device_priority(tmp_path, monkeypatch, saved, override, chosen):  # 直接从入口解析，防止只测字典常量。
+    monkeypatch.setattr(c, "CFG", tmp_path)  # 用独立配置目录排除开发者本机设置。
+    if saved is not None:  # None 表示根本没有 local.json。
+        (tmp_path / "local.json").write_text('{"device":"' + saved + '"}', encoding="utf-8")  # 仅写一个合法设备键。
+    argv = ["run", "--input", "x.fa", "--mode", "direct"]  # 这里只解析计划，不打开文件。
+    if override is not None:  # 省略参数和显式设置是两种来源。
+        argv.extend(["--device", override])  # extend 把选项和值加入原参数列表。
+    cfg = c.config(cli.parse(argv))  # 依次应用缺省、配置和命令行。
+    assert cfg["device"] == chosen  # 比较实际值，不能把 cuda 改成自动模式。
+    assert cfg["config_source"]["overrides"] == (["device"] if override else [])  # 回执须区分主动覆盖。
+
+
+def test_cuda_missing_stops_encoding(tmp_path, monkeypatch):  # 让没有显卡的机器也能验证拒绝路径。
+    from types import SimpleNamespace  # 用具名属性构造只含必要接口的小对象。
+    import encode_ntv3 as enc  # 直接测试生产编码入口。
+    cuda = SimpleNamespace(is_available=lambda: False)  # 模拟不可见，避免依赖具体硬件。
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda))  # 仅本测试替代局部 import。
+    monkeypatch.setattr(enc, "verify_encoder", lambda cfg: {})  # 隔离外部模型，不跳过待测设备判断。
+    monitor = SimpleNamespace(begin=lambda *args: None)  # 接收进度调用，不产生额外输出。
+    with pytest.raises(c.Error, match="--device cpu") as caught:  # 明确要求给出可执行的 CPU 选择。
+        enc.save_features(tmp_path, iter(()), 1, {"device": "cuda"}, {}, monitor)  # 模拟已有计划单位的编码请求。
+    assert caught.value.code == 11  # 环境错不能伪装成正常完成。
+    assert not list(tmp_path.iterdir())  # 不得留下空特征交付。
+
+
+def test_resume_respects_recorded_device():  # 历史 CPU 计划不受当前新任务默认值影响。
+    plan = dict(device="cpu", batch_size=1, max_batch_bases=10112, threads=4, rf_block=512)  # 还原完整资源字段。
+    run = dict(plan=plan, definitions=mc.rules(), environment=mc.versions(), elapsed_s=0)  # 固定其余证据。
+    mc.resume_plan(run, plan.copy())  # 内容相同即可通过，不要求字典对象相同。
+    with pytest.raises(c.Error, match="Plan conflict") as caught:  # 中途改变设备必须显式拒绝。
+        mc.resume_plan(run, dict(plan, device="cuda"))  # 生成新字典，保留原计划不变。
+    assert caught.value.code == 12  # 冲突属于状态错误，不能触发隐式切换。
+
+
+# 用途　区分新入口默认参数和旧入口必填项
+# 参数　tmp_path 为临时目录，monkeypatch 在本例覆盖配置查找位置
+# 返回与影响　缺参数和非法参数退出 2，不产生结果
+# 上游 → 下游　命令行解析 → 配置默认值 → 错误检查
+# 例子与预期　省略模式时 predict 得到 weighted，旧 run 拒绝。
+def test_predict_entry(tmp_path, monkeypatch):  # 只给输入时，新入口与旧运行的必填项不同。
+    monkeypatch.setattr(c, "CFG", tmp_path)  # 排除本地设置，测试真正的出厂值。
+    args = cli.parse(["predict", "--input", "T6.fasta"], installed=True)  # 不传模式、设备和输出目录。
+    assert args.mode == "weighted" and c.config(args)["device"] == "cuda"  # 默认使用分片加权和 CUDA。
+    with pytest.raises(SystemExit) as err:  # 旧入口继续要求指定模式。
+        cli.parse(["run", "--input", "T6.fasta"])  # 切勿用新默认掩盖旧脚本缺参。
+    assert err.value.code == 2  # 参数错误必须单独报告。
+    for flags in ([], ["--input", "a", "--batch-size", "0"], ["--input", "a", "--source", "b"]):  # 缺输入、非法批量和混合入口均应拒绝。
+        with pytest.raises(SystemExit) as err:  # 参数未通过前不能开始计算。
+            cli.parse(["predict", *flags], installed=True)  # 用相同的已安装入口解析。
+        assert err.value.code == 2  # 防止不完整参数触发真实运行。
+
+
+# 用途　验证文件名安全和相同基名的独立位置
+# 参数　tmp_path 是本次测试专用输出根
+# 返回与影响　创建互不覆盖的工作目录并检查完整编号
+# 上游 → 下游　输入文件名 → named_id、allocate → 工作目录
+# 例子与预期　两个 Q0 的编号不同。
+def test_predict_named_id(tmp_path):  # 检查中文、压缩、长文件名以及两个相同基名。
+    suffix = "20261222T000000Z-W-01234567-89ab-4cde-a123-456789abcdef"  # 用完整长度的固定编号验证后缀。
+    assert mc.named_id("目录/文件.fa.gz", "weighted", suffix) == "文件_weighted_" + suffix  # 去掉两层后缀，只留文件名。
+    name = mc.named_id("中文" * 80 + ".fasta.gz", "direct", suffix)  # 使用多字节字符覆盖边界。
+    assert len(name.encode()) <= 255 and name.endswith("_direct_" + suffix)  # 只能缩短前面的可读部分。
+    assert "/" not in name and "\ufffd" not in name  # 不夹带目录和半个字符。
+    first = mc.allocate(tmp_path, "weighted", False, "Q0.fasta")  # 两次请求的前缀都为 Q0。
+    second = mc.allocate(tmp_path, "weighted", False, "Q0.fastq")  # 第二次分配不能抢占第一次工作区。
+    assert first != second and first.is_dir() and second.is_dir()  # 两个工作目录可同时存在。
+
+
+# 用途　验证自选输出根、原计划恢复和命令行覆盖
+# 参数　tmp_path 为临时根，monkeypatch 用于本次受控写表故障
+# 返回与影响　不使用模型，故障只留工作区，恢复后检查三件结果
+# 上游 → 下游　Z → 完整运行 → 写表故障 → resume → 另一模式运行
+# 例子与预期　恢复保持 CPU 和原编号，另一次 direct 按显式根交付。
+def test_predict_config_and_resume(tmp_path, monkeypatch):  # 无需模型，真实走一次新入口的写表中断和恢复。
+    monkeypatch.setattr(c, "CFG", ROOT / "config")  # 保留签收计算定义，只另给私有资源文件。
+    custom = tmp_path / "自选结果"  # 使用明确的配置路径，避免写入正式项目。
+    config = tmp_path / "local.json"  # 独立的私有文件只在测试目录存在。
+    config.write_text(c.compact(dict(run_root=str(custom), device="cpu")), encoding="utf-8")  # 已指定 CPU 时不能自动改用 CUDA。
+    base = ["predict", "--input", str(ROOT / "examples/Z.fasta"), "--config", str(config)]  # Z 不加载外部资产。
+    options = cli.parse(base, installed=True)  # 新入口省略模式，沿用 weighted。
+    original = mc.writer.publish_csv  # 暂存真正的写表接口，恢复时用原实现。
+    monkeypatch.setattr(mc.writer, "publish_csv", None)  # 只在测试内注入写表异常。
+    with c.Progress() as monitor, pytest.raises(TypeError):  # 让异常正常进入失败保护。
+        mc.dispatch(options, c.config(options), monitor)  # 先写准备阶段的可信回执。
+    work, = (custom / ".work").iterdir()  # 精确定位唯一一次故障产生的工作目录。
+    assert not (custom / work.name).exists() and (work / "failure.json").is_file()  # 未完成不对外交付。
+    monkeypatch.setattr(mc.writer, "publish_csv", original)  # 排除故障后再恢复。
+    args = cli.parse(["resume", "--source", str(work)])  # 使用旧恢复入口读取新任务计划。
+    with c.Progress() as monitor:  # 不提供新的设备或运行根目录。
+        result = mc.dispatch(args, c.config(args), monitor)  # 原工作目录决定交付位置。
+    target = custom / work.name  # 新布局直接位于自选根下。
+    assert Path(result["directory"]) == target and result["files"] == 3  # Z 仅有主表、映射、回执。
+    record = mc.load_run(target)  # 复核回执摘要及上下文。
+    assert record["plan"]["device"] == "cpu" and record["run_id"] == target.name  # 恢复保留原配置、编号。
+    assert record["flow_status"] == "COMPLETE" and not work.exists()  # 交付后不留同名工作目录。
+    args = cli.parse(base + ["--out-dir", str(tmp_path), "--mode", "direct"], installed=True)  # 命令行覆盖配置。
+    with c.Progress() as monitor:  # 启动另一个独立运行。
+        result = mc.dispatch(args, c.config(args), monitor)  # 原先的交付不可改变。
+    assert Path(result["directory"]).parent == tmp_path and result["mode"] == "direct"  # 显式根目录和模式生效。

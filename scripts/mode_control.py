@@ -1,6 +1,8 @@
 """Streaming record planning and aggregation, transactional runs and read-only checks."""  # 唯一调度层掌握身份、阶段边界和交付顺序。
 
 import csv  # 写入 13 列计划。
+import os  # 连目录中的失效链接也视为已占用的名字。
+import shlex  # 给恢复路径加上可供 Bash 安全复制的引号。
 import hashlib  # 累加记录流身份。
 import shutil  # 复制上游到独立目录。
 import sys  # 向标准错误报告诊断。
@@ -74,7 +76,7 @@ def segments(length):  # 算出一条记录的闭区间。
 
 # 用途　为每条原始记录规划零到多个可算单位
 # 参数　rec 为原始记录，mode 为运行模式
-# 返回与影响　逐个给出 13 项列表和可选片段文本
+# 返回与影响　逐个给出 位置映射的 13 列（含身份、区间、权重、状态）和可选片段文本
 # 上下游　prepare 和 iter_units → 映射行或二次核对
 # 例子与预期　行号 0 的 10001 bp 合规记录在 direct 下跳过，weighted 下有两个单位。
 def plan_rows(rec, mode):  # 为每条原始记录规划零到多个可算单位。
@@ -1016,12 +1018,28 @@ def advance(folder, run, stage, cfg, monitor, override=None, source_json=None): 
         commit(folder, out, run, prior)  # 文件及回执作为一个阶段提交。
 
 
+# 用途　保留可识别的输入名及完整唯一编号
+# 参数　source 为输入路径，mode 为模式，suffix 为原始唯一编码
+# 返回与影响　返回安全的单个目录名，不修改原输入
+# 上游 → 下游　allocate → named_id → 工作目录与 run_id
+# 例子与预期　序列.fasta.gz 生成以 序列_weighted_ 开头的全新编号。
+def named_id(source, mode, suffix):  # 只提取输入名，不把用户目录写进运行编号。
+    stem = Path(source).name  # 保留最后一个分量，不能让输入路径决定输出层级。
+    if stem.lower().endswith(".gz"):  # 先移除可选的压缩后缀。
+        stem = stem[:-3]  # 例如 Q0.fastq.gz 先变成 Q0.fastq。
+    if Path(stem).suffix.lower() in {".fa", ".fasta", ".fna", ".fq", ".fastq"}:  # 只移除已知的格式名。
+        stem = Path(stem).stem  # 文件名内部的点号和版本号仍然保留。
+    safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in stem)  # 中文和字母数字保留，控制字符和空白改为下划线。
+    prefix = safe.encode("utf-8")[:120].decode("utf-8", "ignore").strip("-_.")  # 仅裁短前缀，舍去末尾不完整字符。
+    return f"{prefix or 'input'}_{mode}_{suffix}"  # 空名有替代值，时戳与 UUID 永远保留完整。
+
+
 # 用途　给新任务分配不碰撞的独立位置
-# 参数　root 为运行根，mode 为运行模式，review 为是否练习
+# 参数　root 为运行根，mode 为运行模式，review 表示是否练习，source 是新入口的输入路径或 None
 # 返回与影响　新目录的绝对路径
 # 上下游　dispatch → 建目录 → new_run
 # 例子与预期　同一秒发起两次 direct，两个完整 UUID 仍不同。
-def allocate(root, mode, review):  # 给新任务分配不碰撞的独立位置。
+def allocate(root, mode, review, source=None):  # 新入口额外提供输入名，旧入口继续使用原编号。
     root = root.resolve()  # 创建前把运行根转换为绝对位置。
     require(  # 防止把新任务嵌进别的结果。
         not any((p / RECEIPT).exists() for p in (root, *root.parents)),  # 逐级查看是否已有回执。
@@ -1029,11 +1047,15 @@ def allocate(root, mode, review):  # 给新任务分配不碰撞的独立位置�
         12,  # 冲突是目录状态错误。
     )  # 新任务须有独立空间。
     parent = root / ("review" if review else ".work")  # 练习直接进入 review，正式先在工作区。
+    require(not parent.is_symlink(), "Working directory cannot be a link", 12)  # 工作区不能借链接逃出指定根。
     parent.mkdir(parents=True, exist_ok=True)  # 父目录允许由多个任务共同创建。
     tag = ("S" if review else "") + mode[0].upper()  # 练习多一个 S，模式取首字母。
     for _ in range(3):  # 限定并发碰撞重试次数。
         name = utc("%Y%m%dT%H%M%SZ") + f"-{tag}-{uuid.uuid4()}"  # UTC 时间便于排序，随机编号降低冲突。
-        if (root / "results" / name).exists():  # 已发布结果同名也不能复用。
+        if source is not None:  # 只给新入口的正式任务增加可读信息。
+            name = named_id(source, mode, name)  # 组合后的完整名字就是回执中的运行编号。
+        target = root / name if source is not None else root / "results" / name  # 两种布局检查各自的目标。
+        if os.path.lexists(target):  # 目录、文件和失效链接均不可覆盖。
             continue  # 重新生成完整编号。
         try:  # 最终以独占创建结果为准。
             (parent / name).mkdir()  # 这里不允许目录早已存在。
@@ -1044,7 +1066,7 @@ def allocate(root, mode, review):  # 给新任务分配不碰撞的独立位置�
 
 
 # 用途　在首次执行之前构造运行计划
-# 参数　folder 为运行目录，opts 为入口参数，cfg 为生效配置，mode 为运行模式，review 为是否练习
+# 参数　folder 为运行目录，opts 为入口参数，cfg 为生效配置，mode 为运行模式，review 表示是否练习，source 是新入口的输入路径或 None
 # 返回与影响　未完成的 RunState
 # 上下游　dispatch → checkpoint 或练习首次准备
 # 例子与预期　新练习从 revision=0 开始，首次提交后为 1。
@@ -1365,9 +1387,11 @@ def finish(folder, run, cfg, monitor, override, detail):  # 从第一个尚未�
         ),  # 目录本身不计文件数。
         "Unexpected working artifacts, isolate before publication",  # 要求先处理未知内容。
     )  # 可发布后再定位正式位置。
-    target = folder.parent.parent / "results" / run["run_id"]  # 沿用当前运行编号。
+    root = folder.parent.parent  # 从原始工作目录找到根，不采用恢复当天的默认设置。
+    parent = root if run.get("layout") == "named" else root / "results"  # 旧回执没有 layout，照旧交付。
+    target = parent / run["run_id"]  # 成功目录与回执使用完全相同的名字。
     target.parent.mkdir(parents=True, exist_ok=True)  # 不同任务可共用正式父目录。
-    require(not target.exists(), "Formal result exists", 12)  # 已有同号结果绝不覆盖。
+    require(not os.path.lexists(target), "Formal result exists", 12)  # 交付前再次检查目标是否被占用。
     (folder / "failure.json").unlink(missing_ok=True)  # 成功后不带入旧失败报告。
     folder.rename(target)  # 完整工作区一次移动到交付位置。
     return report(target, run)  # 报告新位置供后续核验。
@@ -1437,6 +1461,8 @@ def dispatch(opts, cfg, monitor):  # 按动作区分新建、续跑、核验和�
             if not opts.config:  # 没有另指定配置。
                 cfg.update(run["plan"])  # 使用已保存的实际计划。
                 cfg["config_source"]["resources"] = "resume.plan"  # 明确记录恢复依据。
+            elif "device" not in cfg["config_source"].get("keys", []) and "device" in run["plan"]:  # 显式配置文件若省略设备，也保留旧任务的实际选择。
+                cfg["device"] = run["plan"]["device"]  # 只回填设备，其他资源仍按原规则核对。
             resume_plan(run, cfg)  # 禁止更换规则、环境或计算条件。
             monitor.prior = run["elapsed_s"]  # 累计有效时长从已有记录继续。
             detail = resume_detail(run, locks, monitor)  # 只写表断点必须在任何回放之前锁定明细。
@@ -1472,10 +1498,16 @@ def dispatch(opts, cfg, monitor):  # 按动作区分新建、续跑、核验和�
                     require(  # 不能从不适用阶段开始。
                         opts.from_stage not in ("encode", "predict"), "Stage not applicable", 12  # 零单位排除编码和预测起点。
                     )  # 保留准备、汇总、写表路径。
-            root = Path(opts.out_dir) if opts.out_dir else path_for(cfg["run_root"])  # 显式输出根优先于本机默认。
-            folder = allocate(root, mode, review)  # 新任务独立建号。
+            named = action == "predict"  # 仅新建的完整预测采用新的目录约定。
+            base = cfg["run_root"]  # 先保留用户配置或原入口的默认值。
+            if named and "run_root" not in cfg["config_source"].get("keys", ()):  # 未显式指定根才使用新默认。
+                base = "outputs"  # 不迁移已有结果。
+            root = Path(opts.out_dir) if opts.out_dir else path_for(base)  # 命令行的输出根优先。
+            folder = allocate(root, mode, review, opts.input if named else None)  # 同名任务也各有独立工作区。
             locks.enter_context(lock(folder, True))  # 持续独占本次新目录。
             run = new_run(folder, opts, cfg, mode, review)  # 记录环境、模式与初始计划。
+            if named:  # 新标记不改变历史回执及旧接口。
+                run["layout"] = "named"  # 将布局纳入回执摘要，恢复时不靠目录名猜测。
             detail = None  # 默认没有外部写表输入。
             if review:  # 首次分步建立练习目录。
                 try:  # 保护首次准备失败的诊断。
@@ -1497,4 +1529,7 @@ def dispatch(opts, cfg, monitor):  # 按动作区分新建、续跑、核验和�
             )  # 成功后给出正式结果目录。
         except Exception as exc:  # 最后核验也可能失败。
             record_failure(folder, exc, monitor)  # 保留最近可信进度和本次原因。
+            if action == "predict" and run.get("input_sha256") and not (folder / ".committing").exists():  # 只能尝试恢复已有可信输入的任务。
+                command = shlex.join(["python", "scripts/cli.py", "resume", "--source", str(folder)])  # 引用本次工作区，不猜最近目录。
+                print(f"排除故障并保留原计划后可尝试恢复：{command}", file=sys.stderr)  # 实际恢复仍由原有验证决定。
             raise  # 由统一入口决定最终退出码。
