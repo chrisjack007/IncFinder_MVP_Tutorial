@@ -12,128 +12,1581 @@ button{color:#09596a;border:1px solid #b4d7dd;background:#eaf7f7;cursor:pointer;
 details{border:1px solid #dce5ec;border-radius:7px;margin:9px 0;padding:10px 16px}summary{cursor:pointer;overflow-wrap:anywhere}summary small{color:#5b7383;display:block;margin:4px 0 0 18px;font-size:14px}details p{font-size:15px}input{width:min(520px,78%);font:inherit;padding:5px 10px;border:1px solid #b6cbd7;border-radius:6px}.find{position:sticky;top:0;background:#fff;padding:12px 0;z-index:1;border-bottom:1px solid #d4e2e7}#count{padding-left:12px;color:#066f70;font-variant-numeric:tabular-nums}
 @media(max-width:800px){nav{position:static;width:auto;max-height:34vh;padding:14px}nav a{display:inline-block}main{margin:0;padding:10px}section{padding:16px}h1{font-size:23px}}
 @media print{nav,button,.find{display:none}main{margin:0;padding:0}section{border:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}}
-</style><body><nav><small>INCFINDER / TUTORIAL</small><strong>手工重构学习手册</strong><a href="#doc0" class="top">00　先运行</a><a href="#s0-1" class="">工作目录和环境</a><a href="#s0-2" class="">模型准备</a><a href="#s0-9" class="">登记成功后运行</a><a href="#s0-10" class="">分步练习</a><a href="#s0-11" class="">中断恢复与迁移</a><a href="#s0-12" class="">结果解释和核对</a><a href="#s0-13" class="">维护和来源</a><a href="#doc1" class="top">01　11 课手册</a><a href="#s1-1" class="">第 0 课　先在纸上保住六个位置</a><a href="#s1-2" class="">第 1 课　先通入口，再填公共功能</a><a href="#s1-3" class="">模型准备　从检查到登记</a><a href="#s1-9" class="">第 2 课　读文件，区分格式损坏和可保留异常</a><a href="#s1-10" class="">第 3 课　先做 direct 准备</a><a href="#s1-11" class="">第 4 课　用 T6-X 提前完成写表</a><a href="#s1-12" class="">第 5 课　重读原件，核对特征</a><a href="#s1-13" class="">第 6 课　分清两级概率</a><a href="#s1-14" class="">第 7 课　恢复原序并完成整条主表</a><a href="#s1-15" class="">第 8 课　换成 weighted，逐行核第二条 A</a><a href="#s1-16" class="">第 9 课　保护工作进度</a><a href="#s1-17" class="">第 10 课　独立检查，留下自己的一页记录</a><a href="#doc2" class="top">02　数据与主表</a><a href="#s2-1" class="">进入模型计算以前，先认三份清单</a><a href="#s2-4" class="">安装回执与业务回执</a><a href="#s2-8" class="">第二条 A 从输入到输出</a><a href="#s2-9" class="">同一原始位置在两种模式下对应哪些特征行</a><a href="#s2-10" class="">文件与对象</a><a href="#s2-11" class="">三种行数与两张 TSV</a><a href="#s2-12" class="">七个数组</a><a href="#s2-13" class="">18 个逻辑字段展开为 38 列</a><a href="#s2-14" class="">区别空文本、未知和失败</a><a href="#doc3" class="top">03　业务与安装调试</a><a href="#s3-1" class="">一次调试先回答一个问题</a><a href="#s3-3" class="">从一批输入跟踪到磁盘</a><a href="#s3-4" class="">单独调试安装器</a><a href="#s3-6" class="">读懂测试目录的八份 Python 文件</a><a href="#s3-7" class="">自己复查一条结果</a><a href="#doc4" class="top">04　按函数查找</a><a href="#file1" class="">cli.py</a><a href="#file2" class="">common.py</a><a href="#file3" class="">encode_ntv3.py</a><a href="#file4" class="">mode_control.py</a><a href="#file5" class="">predict_rf.py</a><a href="#file6" class="">read_sequences.py</a><a href="#file7" class="">write_csv.py</a><a href="#file8" class="">test_contract.py</a><a href="#file9" class="">test_faults.py</a><a href="#file10" class="">test_installer.py</a><a href="#file11" class="">test_management.py</a><a href="#file12" class="">test_pub_v2.py</a><a href="#file13" class="">test_revision.py</a><a href="#file14" class="">test_transfer.py</a><a href="#file15" class="">model_install.py</a><a href="#file16" class="">transfer.py</a></nav><main><section id="doc0"><h1 id="s0-0">IncFinder MVP · Tutorial 注释版</h1><p><b>从六条记录开始。</b> 在本目录打开 <a href="#doc0" class="">离线学习页</a>，或直接读 <a href="#doc1" class="">11 课手册</a>。第一次练习先找出 T6 里的两个 A，再跟踪第二条在两个模式下分别去了哪里。</p><div class="tbl"><table><tr><th>我的目标</th><th>打开</th></tr><tr><td>按顺序动手，看到一次完整返回</td><td><a href="#doc1" class="">手册</a></td></tr><tr><td>查清一个数从哪个单位、数组、字段来</td><td><a href="#doc2" class="">数据与主表</a></td></tr><tr><td>在 WSL 单独调试一个模块</td><td><a href="#doc3" class="">业务与安装调试</a></td></tr><tr><td>按函数查参数、返回、示例和测试</td><td><a href="#doc4" class="">函数与用例</a></td></tr></table></div><p>教学版以 GitHub 标准版为基础，增加中文注释和学习材料。两版的 17 份自编 Python 文件执行逻辑一致，包括 7 份业务与公共模块、2 份安装工具和 8 份测试相关文件（含 <code>conftest.py</code>）。两版使用相同的计算配置和样例。安装工具独立于业务入口。独立运行只需当前目录、合适的解释器及所选步骤需要的外部资产。手册涵盖首次运行、中断恢复、结果核查和文件保护。</p><p>本地 Linux 命令行工程，支持 direct 整条评分和 weighted 全长加权。输入为 FASTA、FASTQ 及其 gzip 文件。先看 <code>sequence_results.csv</code>，再通过 <code>run.json</code> 和 <code>details/</code> 核查。训练、批次级续跑和集群调度均不在本版内。</p><h2 id="s0-1">工作目录和环境</h2><p>在工程根目录执行下列 Bash 命令。参考环境为 WSL Ubuntu 和 Python 3.12.15，使用名为 <code>IncFinder_Reconstruct</code> 的 Conda 环境。已有合格环境可直接激活。新机器可参考 <code>environment.yml</code>，该文件描述本次使用的 Linux CUDA 组合。<code>requirements.txt</code> 列出直接依赖，不能单独保证 CUDA 构建或数学库一致。更换环境时先核对版本和设备，再做相同输入回归。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>conda activate IncFinder_Reconstruct
+
+main li{overflow-wrap:anywhere} main li + li{margin-top:6px} main pre code{overflow-wrap:normal}
+</style><body><nav><small>INCFINDER / TUTORIAL</small><strong>手工重构学习手册</strong><a href="#doc0" class="top">00　先运行</a><a href="#s0-1" class="">1　获取源码和创建环境</a><a href="#s0-2" class="">2　模型准备</a><a href="#s0-9" class="">3　用 T6 跑通两种模式</a><a href="#s0-10" class="">4　先核验本次交付，再比对参考主表</a><a href="#s0-11" class="">5　运行自己的数据</a><a href="#s0-12" class="">6　检查本次结果</a><a href="#s0-13" class="">7　从一行主表追溯到输入和版本</a><a href="#s0-14" class="">实测范围和常见问题</a><a href="#s0-15" class="">可选导出和复算</a><a href="#s0-16" class="">分步练习</a><a href="#s0-17" class="">中断恢复与迁移</a><a href="#s0-18" class="">结果解释和核对</a><a href="#s0-19" class="">维护和来源</a><a href="#doc1" class="top">01　11 课手册</a><a href="#s1-1" class="">第 0 课　先在纸上保住六个位置</a><a href="#s1-2" class="">第 1 课　先通入口，再填公共功能</a><a href="#s1-3" class="">模型准备　从检查到登记</a><a href="#s1-9" class="">第 2 课　读文件，区分格式损坏和可保留异常</a><a href="#s1-10" class="">第 3 课　先做 direct 准备</a><a href="#s1-11" class="">第 4 课　用 T6-X 提前完成写表</a><a href="#s1-12" class="">第 5 课　重读原件，核对特征</a><a href="#s1-13" class="">第 6 课　分清两级概率</a><a href="#s1-14" class="">第 7 课　恢复原序并完成整条主表</a><a href="#s1-15" class="">第 8 课　换成 weighted，逐行核第二条 A</a><a href="#s1-16" class="">第 9 课　保护工作进度</a><a href="#s1-17" class="">第 10 课　独立检查，留下自己的一页记录</a><a href="#doc2" class="top">02　数据与主表</a><a href="#s2-1" class="">进入模型计算以前，先认三份清单</a><a href="#s2-4" class="">安装回执与业务回执</a><a href="#s2-8" class="">第二条 A 从输入到输出</a><a href="#s2-9" class="">同一原始位置在两种模式下对应哪些特征行</a><a href="#s2-10" class="">文件与对象</a><a href="#s2-11" class="">三种行数与两张 TSV</a><a href="#s2-12" class="">七个数组</a><a href="#s2-13" class="">18 个逻辑字段展开为 38 列</a><a href="#s2-14" class="">区别空文本、未知和失败</a><a href="#doc3" class="top">03　业务与安装调试</a><a href="#s3-1" class="">一次调试先回答一个问题</a><a href="#s3-3" class="">从一批输入跟踪到磁盘</a><a href="#s3-4" class="">单独调试安装器</a><a href="#s3-6" class="">读懂测试目录的八份 Python 文件</a><a href="#s3-7" class="">自己复查一条结果</a><a href="#doc4" class="top">04　按函数查找</a><a href="#file1" class="">cli.py</a><a href="#file2" class="">common.py</a><a href="#file3" class="">encode_ntv3.py</a><a href="#file4" class="">mode_control.py</a><a href="#file5" class="">predict_rf.py</a><a href="#file6" class="">read_sequences.py</a><a href="#file7" class="">write_csv.py</a><a href="#file8" class="">test_contract.py</a><a href="#file9" class="">test_faults.py</a><a href="#file10" class="">test_installer.py</a><a href="#file11" class="">test_management.py</a><a href="#file12" class="">test_pub_v2.py</a><a href="#file13" class="">test_revision.py</a><a href="#file14" class="">test_transfer.py</a><a href="#file15" class="">model_install.py</a><a href="#file16" class="">transfer.py</a></nav><main><section id="doc0"><h1 id="s0-0">IncFinder MVP · Tutorial 注释版</h1>
+<p><strong>从六条记录开始。</strong> 在本目录打开 <a href="#doc0">离线学习页</a>，或直接读 <a href="#doc1">11 课手册</a>。第一次练习先找出 T6 里的两个 A，再跟踪第二条在两个模式下分别去了哪里。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>我的目标</th>
+<th>打开</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按顺序动手，看到一次完整返回</td>
+<td><a href="#doc1">手册</a></td>
+</tr>
+<tr>
+<td>查清一个数从哪个单位、数组、字段来</td>
+<td><a href="#doc2">数据与主表</a></td>
+</tr>
+<tr>
+<td>在 WSL 单独调试一个模块</td>
+<td><a href="#doc3">业务与安装调试</a></td>
+</tr>
+<tr>
+<td>按函数查参数、返回、示例和测试</td>
+<td><a href="#doc4">函数与用例</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>教学版以 GitHub 标准版为基础，增加中文注释和学习材料。两版的 17 份自编 Python 文件执行逻辑一致，包括 7 份业务与公共模块、2 份安装工具和 8 份测试相关文件（含 <code>conftest.py</code>）。两版使用相同的计算配置和样例。安装工具独立于业务入口。独立运行只需当前目录、合适的解释器及所选步骤需要的外部资产。手册涵盖首次运行、中断恢复、结果核查和文件保护。</p>
+<p>本地 Linux 命令行工具，处理 FASTA、FASTQ 及其 gzip 文件。<code>direct</code> 对整条记录评分，<code>weighted</code> 按片段长度汇总。每次正式运行先看终端返回的 <code>directory</code>，再打开其中的 <code>sequence_results.csv</code>。同名记录不会合并。</p>
+<p><strong>第一次使用</strong>　获取源码和创建环境 → 准备模型 → 运行 T6 两种模式 → 核验并对照主表 → 换成自己的输入 → 检查文件 → 追溯单行。没有模型时也能先做环境自检和零单位练习。训练、批次级续跑和集群调度不在本版范围内。</p>
+<h2 id="s0-1">1　获取源码和创建环境</h2>
+<p>以下命令在 <strong>Linux x86-64 或 WSL Ubuntu 的 Bash</strong> 中执行。先安装支持 SHA-256 仓库的 Git 和已初始化 Bash 的 Conda。也可在本仓库选择 Code → Download ZIP，解压后从包含 <code>environment.yml</code>、<code>scripts/</code> 和 <code>tools/</code> 的目录开始。用 ZIP 时请保存下载地址、对应提交和 ZIP 摘要。请勿在浏览器预览页复制源码。</p>
+<p>在可写的父目录执行一次。目标目录须尚不存在。后文始终从工程根目录运行。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">git clone https://github.com/chrisjack007/IncFinder_MVP_Tutorial.git
+cd IncFinder_MVP_Tutorial
+git rev-parse HEAD</code></pre>
+<p>首次使用时按<a href="../environment.yml">环境文件</a>创建环境。已有同名环境时先确认版本，不要覆盖。两版独立安装时可把 <code>IncFinder_Reconstruct</code> 换成各自的新环境名，同时改下方的激活命令。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">conda env create \
+  --name IncFinder_Reconstruct \
+  --file environment.yml
+conda activate IncFinder_Reconstruct
+python --version
 python scripts/cli.py --help
-python -m pytest -p no:cacheprovider -q tests</code></pre><p>在没有外部模型的情况下，可以先用这两条命令检查文件和零单位分支。后一条应交付 2 行、38 列和 3 个文件。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step read \
+python tools/model_install.py --help
+python -m pytest -p no:cacheprovider -q tests</code></pre>
+<p>已装好环境后，新终端只需回到工程根并激活该环境。参考版本为 Python 3.12.15，完整回归为 596 项通过。测试用小型受控数据和本地回环，不验证真实模型是否就绪。<a href="../requirements.txt">直接依赖</a>不能单独固定 CUDA 或数学库构建。环境文件指定 PyTorch 的 Linux CUDA 12.9 构建，默认运行用 CPU。其他平台、替换构建或 GPU 组合需另验。</p>
+<p><strong>可选的无模型检查。</strong> 第一个命令预览零基位置 1，第二个生成结果。Z 的两条记录均无可计算单位，预期 <code>record_count=2</code>、<code>unit_count=0</code>、<code>files=3</code>。它不能替代 T6。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step read \
   --input examples/Q0.fastq \
   --row-index 1
 python scripts/cli.py run \
   --input examples/Z.fasta \
-  --mode weighted</code></pre><h2 id="s0-2">模型准备</h2><p><b>先自行准备 7 个 NTv3 模型文件和 4 份配套源码。</b> 安装器可以从原发行页补齐两份 RF 权重。已有全部 13 件外部文件时，可以直接离线登记。业务命令不会下载模型。</p><h3 id="s0-3">获取文件</h3><p>使用前请阅读 <a href="../LICENSE" class="">LICENSE</a> 和 <a href="../THIRD_PARTY.md" class="">第三方材料说明</a>。请分别按两个 Hugging Face 仓库的要求取得访问资格，核实适用条款和用途。项目不随源码分发模型及上游实现。安装器只核对技术条件，不代办授权或要求再次接受上游许可。向他人转交、建立镜像、提供对外服务或商用前须另行核实权利。</p><div class="tbl"><table><tr><th>材料与官方来源</th><th>默认目录</th><th>准备方式</th></tr><tr><td><a href="https://huggingface.co/InstaDeepAI/NTv3_650M_pre" class="">NTv3 权重及随附文件</a></td><td><code>models/ntv3/</code></td><td>自行取得固定修订的 7 件原件。本版未开放自动下载</td></tr><tr><td><a href="https://huggingface.co/InstaDeepAI/ntv3_base_model" class="">NTv3 配套源码</a></td><td><code>vendor/ntv3/</code></td><td>自行取得固定修订的 4 份原件。安装器在任何模式下都不会联网探测或下载这些文件</td></tr><tr><td><a href="https://github.com/chrisjack007/IncFinder_showcase/releases/tag/v0.5.0rc2" class="">IncFinder RF 权重</a></td><td><code>models/rf/</code></td><td>复用两份完整权重，或允许安装器按需从原发行页获取缺件</td></tr></table></div><p>从<a href="../config/model_delivery.json" class="">分发清单</a>查固定修订和发行标签，从 <code>config/assets.json</code> 查原始文件名、大小及 SHA-256。请按<a href="../models/README.md" class="">权重说明</a>和<a href="../vendor/README.md" class="">源码说明</a>放好文件，保留来源与许可文本。不要加载来历不明的源码或 joblib 文件。不要将凭据交给安装器、写入配置或放入仓库。</p><h3 id="s0-4">选择目录</h3><p>使用上表默认位置时无需另建配置。外置模型可参照<a href="../config/local.example.json" class="">配置示例</a>设置 <code>nt_dir</code>、<code>vendor_dir</code>、<code>rf_dir</code>，分别指向同一版本的三个专用目录。三个键须全给或全省略。不要使用链接、重叠路径或混入无关文件。</p><p>安装、检查与业务命令使用同一份配置。显式 <code>--config FILE</code> 优先，其次为工程的 <code>config/local.json</code>，两者都没有才用默认值。只选整份配置，指定文件缺失、重复字段、部分目录键或解析错误都会停止。安装器不写回配置。命令参数中的相对路径以启动目录为准，配置内的相对路径以工程根为准。工程外的目录请使用绝对路径。若使用外置配置，请先将下文的 <code>SETTINGS</code> 设为该配置文件的绝对路径。手册第 1 课介绍了外置配置的用法。</p><h3 id="s0-5">安装或复用</h3><p>用 <code>python tools/model_install.py --help</code> 查看说明。根据文件所在位置选择一种方式，以下示例互为替代。</p><p><b>已有完整文件，原地登记。</b> 只核验目标目录，不联网、不复制、不写模型。首次登记不要求旧回执。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --offline</code></pre><p><b>从自备目录离线导入。</b> 将路径换成自己的材料根目录，目录下应有上表所列三个子目录。安装器先核对来源的全部 13 件，再按需复制到目标。同址免复制，来源缺损立即停止，离线模式不会转为联网。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --offline /data/IncFinder_Offline/0.5.0rc2</code></pre><p><b>只缺 RF 权重，允许联网补齐。</b> 安装器先核验自备文件，复用合格材料，只在缺少 RF 文件时按需从原发行页获取。若 NTv3 材料缺失，请先按提示补齐再重试。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py</code></pre><p>三种方式都可加 <code>--config &quot;$SETTINGS&quot;</code> 选择目标。下面以外置目录原地登记为例。<code>--offline DIR</code> 指定的是材料来源，<code>--config</code> 选择的是目标配置。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --config &quot;$SETTINGS&quot; \
-  --offline</code></pre><h3 id="s0-6">只读检查与退出码</h3><p>安装器核对 Python 3.12 和 <code>requirements.txt</code> 中的运行依赖版本（不含测试用的 pytest），不加载模型。回执仅在本机、当前系统用户和本工程目录下有效。换机器、换用户或复制工程后，请用自己的合规材料重新核验和登记。保留旧回执供追溯，旧格式不能用作新登记。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py --check</code></pre><p>外置配置请改用下列命令。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --config &quot;$SETTINGS&quot; \
-  --check</code></pre><p>检查完整材料需读取约 27.36 GB，分别报告文件完整性、兼容性、本工程登记和技术就绪情况。<code>--check</code> 不联网、不加载、不交互、不写入、不启用，与两种 <code>--offline</code> 形式互斥。业务结果用 <code>scripts/cli.py verify</code> 核查。</p><div class="tbl"><table><tr><th>退出码</th><th>含义和处理</th></tr><tr><td>0</td><td>安装或登记成功。纯检查返回 0 表示技术就绪，文件完整、兼容且登记有效，安装事务允许使用</td></tr><tr><td>1</td><td>安装失败，或检查未就绪、核查失败。<b>文件完整、兼容但未登记时也返回 1</b>。此时按上面的原地登记示例保留相同配置，登记后重新检查</td></tr><tr><td>2</td><td>参数用法错误。检查选项组合与所需路径</td></tr></table></div><h3 id="s0-7">回执、重试与迁移</h3><p>安装或复用时，每个工程在自己的 <code>.install/receipts/</code> 下保存技术回执。回执按工程阈值、7 个 NTv3 模型文件、4 份配套源码、2 份 RF 权重的顺序列出明细，区分来源允许的获取方式、实际传输、文件校验和启用结果。未发出网络请求时，不能从本机文件推断上游访问是否可用。帮助、参数错误和纯检查不生成回执。<code>run.json</code> 另记业务运行。回执含本机位置，请勿公开。</p><p>安装中断后保留 <code>.incfinder-cache/</code> 和事务标记 <code>.incfinder-pending</code>，修复原因后按原配置、来源和联网方式重跑原命令。只有来源、偏移、已收摘要、强 ETag 和响应区间匹配时才续传。每次尝试使用新编号，有依据才关联前一次。已损坏或版本不符的目标不会被覆盖，请保留原件，在新的专用目录准备正确版本。</p><p>若最终写回执失败，新文件不能启用。原有合格且已登记的模型仍可用。请核对写权限后按原命令重试，不要手工删除事务标记或用原地登记跳过失败步骤。加载前再次核实登记、版本、事务和所需文件的大小及摘要。</p><p>同一用户可在不同工程复用自己的合格文件，每个工程都须独立核验并登记。旧版回执、另一工程的回执或迁移前的记录均不能代替本次登记。更换机器时请重新核实适用条款和文件。不同用户应隔离工程、配置、模型和回执，本版不支持多人共用私人模型或共同写入工程。</p><h3 id="s0-8">配置键</h3><div class="tbl"><table><tr><th>键</th><th>含义</th></tr><tr><td>nt_dir、vendor_dir、rf_dir</td><td>依次直接包含 7 件 NTv3 模型文件（<code>models/ntv3</code>）、4 件配套源码（<code>vendor/ntv3</code>）、<code>models/rf</code> 下的 stage1.joblib 与 stage2.joblib 的目录。阈值使用工程内的 config/thresholds.tsv</td></tr><tr><td>run_root</td><td>输出根目录，默认 runs。配置中的相对目录以工程根为准，命令行的相对输入和输出路径以启动目录为准</td></tr><tr><td>device、batch_size</td><td>cpu 或 cuda，正整数为同时编码的上限，缺省 cpu 和 1。相同补齐宽度的单位允许合批</td></tr><tr><td>threads、rf_block、max_batch_bases</td><td>PyTorch 主机线程数、RF 分块行数、编码批次碱基预算。缺省 4、512、10112。单个单位独立成批时仍会尝试计算，资源不足会停止</td></tr></table></div><p>参考环境使用 CUDA 12.9、禁用 TF32，本地 12 GiB 显存、约 46 GiB WSL 可见内存。第二阶段权重约 22.86 GB，加载和预测会用到更多主机内存。整卡占用、进程 RSS 和框架显存不能相互替代。后台重定向 stderr 可留日志。结果目录不自动增加日志文件。模型只从本地读，命令执行时不需要旧工程或标准版。</p><p>进度中的速度取本阶段最近约 60 秒的工作量差和时间差。稀疏更新保留窗口前沿的一个样本，实际间隔见 <code>window</code>。阶段切换后重新采样。编码和预测分别显示实际批量、units/s 和 bp/s，两段预测的分母分别为全部计划单位数和实际通过第一段门控的单位数。观测不足、总量未知或零工作量时 ETA 可为 NA。交互终端最快每秒刷新一次，后台每分钟追加摘要，阶段切换即时输出。资源每 2 或 5 秒采样一次，取不到的值记为 NA。累计有效时间不含恢复前的等待。</p><h2 id="s0-9">登记成功后运行</h2><p>以下示例说明完成模型登记后的预期结果。配置在默认位置时可以省去 <code>--config</code>。每次以终端 JSON 的 <code>directory</code> 为准。<code>--out-dir</code> 指向输出根，不能直接指向已有交付目录。示例中的 T6 有 6 条记录，含同名、重复内容、短序列和全 N。direct 的映射和特征分别为 6、3 行，weighted 为 7、5 行。两份主表均为 6 行，按输入顺序保留。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py run \
+  --mode weighted</code></pre>
+<h2 id="s0-2">2　模型准备</h2>
+<p><strong>默认路径</strong>　使用工程内三个目录，不创建配置、不传 <code>--config</code>。先核实条款，自备下面的 7＋4 件。若只缺 RF，运行 <code>python tools/model_install.py</code>。已有全部 13 件则运行 <code>python tools/model_install.py --offline</code>。两种情况最后都运行 <code>python tools/model_install.py --check</code>，退出 0 后再跑 T6。</p>
+<p>三类材料合计约 25.48 GiB。已有 7＋4 件时，首次补齐 RF 需传输约 23.05 GiB，在 RF 所在卷为两件成品和 22 卷缓存预留约 44.34 GiB <strong>额外空间</strong>，另留环境、临时文件和输出余量。主机内存也要容纳约 22.86 GB 的第二阶段整件及加载开销。下方实测配置仅供参考。</p>
+<h3 id="s0-3">获取文件</h3>
+<p>使用前请阅读 <a href="../LICENSE">LICENSE</a> 和 <a href="../THIRD_PARTY.md">第三方材料说明</a>。请分别按两个 Hugging Face 仓库的要求取得访问资格，核实适用条款和用途。项目不随源码分发模型及上游实现。安装器只核对技术条件，不代办授权或要求再次接受上游许可。向他人转交、建立镜像、提供对外服务或商用前须另行核实权利。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>材料与官方来源</th>
+<th>默认目录</th>
+<th>准备方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/InstaDeepAI/NTv3_650M_pre/tree/5e6050bed864a5a8fb32481096bf555495316b31">NTv3 权重及随附文件</a></td>
+<td><code>models/ntv3/</code></td>
+<td>自行取得固定修订的 7 件原件。本版未开放自动下载</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/InstaDeepAI/ntv3_base_model/tree/27682ed2f537a4c4fcc356b6b8201e7dfceca602">NTv3 配套源码</a></td>
+<td><code>vendor/ntv3/</code></td>
+<td>自行取得固定修订的 4 份原件。安装器在任何模式下都不会联网探测或下载这些文件</td>
+</tr>
+<tr>
+<td><a href="https://github.com/chrisjack007/IncFinder_showcase/releases/tag/v0.5.0rc2">IncFinder RF 权重</a></td>
+<td><code>models/rf/</code></td>
+<td>复用两份完整权重，或允许安装器按需从原发行页获取缺件</td>
+</tr>
+</tbody>
+</table></div>
+<p>从<a href="../config/model_delivery.json">分发清单</a>查固定修订和发行标签，从<a href="../config/assets.json">资产清单</a> 查原始文件名、大小及 SHA-256。请按<a href="../models/README.md">权重说明</a>和<a href="../vendor/README.md">源码说明</a>放好文件，保留来源与许可文本。不要加载来历不明的源码或 joblib 文件。不要将凭据交给安装器、写入配置或放入仓库。</p>
+<h3 id="s0-4">选择目录</h3>
+<p>使用上表默认位置时无需另建配置。外置模型可参照<a href="../config/local.example.json">配置示例</a>设置 <code>nt_dir</code>、<code>vendor_dir</code>、<code>rf_dir</code>，分别指向同一版本的三个专用目录。三个键须全给或全省略。不要使用链接、重叠路径或混入无关文件。</p>
+<p>安装、检查与业务命令使用同一份配置。显式 <code>--config FILE</code> 优先，其次为工程的 <code>config/local.json</code>，两者都没有才用默认值。只选整份配置，指定文件缺失、重复字段、部分目录键或解析错误都会停止。安装器不写回配置。命令参数中的相对路径以启动目录为准，配置内的相对路径以工程根为准。工程外的目录请使用绝对路径。手册第 1 课介绍了外置配置的用法。</p>
+<p><strong>可选的自定义路径。</strong> 如果文件已放在工程外，推荐在当前工程使用一份私有配置。只在第一次且没有现成配置时执行以下命令。打开新文件，把三个目录全部改成实际绝对路径，保留 CPU 和 <code>batch_size=1</code> 即可。不要公开这个文件。后续命令直接使用它，无需配置变量。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">cp -n config/local.example.json config/local.json</code></pre>
+<h3 id="s0-5">安装或复用</h3>
+<p>用 <code>python tools/model_install.py --help</code> 查看说明。根据文件所在位置选择一种方式，以下示例互为替代。</p>
+<p><strong>已有完整文件，原地登记。</strong> 只核验目标目录，不联网、不复制、不写模型。首次登记不要求旧回执。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --offline</code></pre>
+<p><strong>从自备目录离线导入。</strong> 将路径换成自己的材料根目录，目录下应有上表所列三个子目录。安装器先核对来源的全部 13 件，再按需复制到目标。同址免复制，来源缺损立即停止，离线模式不会转为联网。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --offline /data/IncFinder_Offline/0.5.0rc2</code></pre>
+<p><strong>只缺 RF 权重，允许联网补齐。</strong> 安装器先核验自备文件，复用合格材料，只在缺少 RF 文件时按需从原发行页获取。若 NTv3 材料缺失，请先按提示补齐再重试。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py</code></pre>
+<p><strong>仅在配置文件本身也位于工程外时使用。</strong> 将填好的配置文件绝对路径读入 <code>SETTINGS</code>，输入时不加引号。<code>--offline DIR</code> 指定材料来源，<code>--config</code> 选择目标配置。以下以原地登记为例。没有外部配置文件就跳过本段，传入空字符串会报错。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '外部配置文件的绝对路径 ' SETTINGS</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --config "$SETTINGS" \
+  --offline</code></pre>
+<h3 id="s0-6">只读检查与退出码</h3>
+<p>安装器核对 Python 3.12 和 <code>requirements.txt</code> 中的运行依赖版本（不含测试用的 pytest），不加载模型。回执仅在本机、当前系统用户和本工程目录下有效。换机器、换用户或复制工程后，请用自己的合规材料重新核验和登记。保留旧回执供追溯，旧格式不能用作新登记。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py --check</code></pre>
+<p>仅当上一节选择了工程外的配置文件时改用下列命令。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --config "$SETTINGS" \
+  --check</code></pre>
+<p>检查完整材料需读取约 27.36 GB，分别报告文件完整性、兼容性、本工程登记和技术就绪情况。<code>--check</code> 不联网、不加载、不交互、不写入、不启用，与两种 <code>--offline</code> 形式互斥。业务结果用 <code>scripts/cli.py verify</code> 核查。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>退出码</th>
+<th>含义和处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>安装或登记成功。纯检查返回 0 表示技术就绪，文件完整、兼容且登记有效，安装事务允许使用</td>
+</tr>
+<tr>
+<td>1</td>
+<td>安装失败，或检查未就绪、核查失败。<strong>文件完整、兼容但未登记时也返回 1</strong>。此时按上面的原地登记示例保留相同配置，登记后重新检查</td>
+</tr>
+<tr>
+<td>2</td>
+<td>参数用法错误。检查选项组合与所需路径</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s0-7">回执、重试与迁移</h3>
+<p>安装或复用时，每个工程在自己的 <code>.install/receipts/</code> 下保存技术回执。回执按工程阈值、7 个 NTv3 模型文件、4 份配套源码、2 份 RF 权重的顺序列出明细，区分来源允许的获取方式、实际传输、文件校验和启用结果。未发出网络请求时，不能从本机文件推断上游访问是否可用。帮助、参数错误和纯检查不生成回执。<code>run.json</code> 另记业务运行。回执含本机位置，请勿公开。</p>
+<p>安装中断后保留 <code>.incfinder-cache/</code> 和事务标记 <code>.incfinder-pending</code>，修复原因后按原配置、来源和联网方式重跑原命令。只有来源、偏移、已收摘要、强 ETag 和响应区间匹配时才续传。每次尝试使用新编号，有依据才关联前一次。已损坏或版本不符的目标不会被覆盖，请保留原件，在新的专用目录准备正确版本。</p>
+<p>若最终写回执失败，新文件不能启用。原有合格且已登记的模型仍可用。请核对写权限后按原命令重试，不要手工删除事务标记或用原地登记跳过失败步骤。加载前再次核实登记、版本、事务和所需文件的大小及摘要。</p>
+<p>同一用户可在不同工程复用自己的合格文件，每个工程都须独立核验并登记。旧版回执、另一工程的回执或迁移前的记录均不能代替本次登记。更换机器时请重新核实适用条款和文件。不同用户应隔离工程、配置、模型和回执，本版不支持多人共用私人模型或共同写入工程。</p>
+<h3 id="s0-8">配置键</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>键</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nt_dir、vendor_dir、rf_dir</td>
+<td>依次直接包含 7 件 NTv3 模型文件（<code>models/ntv3</code>）、4 件配套源码（<code>vendor/ntv3</code>）、<code>models/rf</code> 下的 stage1.joblib 与 stage2.joblib 的目录。阈值使用工程内的 config/thresholds.tsv</td>
+</tr>
+<tr>
+<td>run_root</td>
+<td>输出根目录，默认 runs。配置中的相对目录以工程根为准，命令行的相对输入和输出路径以启动目录为准</td>
+</tr>
+<tr>
+<td>device、batch_size</td>
+<td>cpu 或 cuda，正整数为同时编码的上限，缺省 cpu 和 1。相同补齐宽度的单位允许合批</td>
+</tr>
+<tr>
+<td>threads、rf_block、max_batch_bases</td>
+<td>PyTorch 主机线程数、RF 分块行数、编码批次碱基预算。缺省 4、512、10112。单个单位独立成批时仍会尝试计算，资源不足会停止</td>
+</tr>
+</tbody>
+</table></div>
+<p>参考环境使用 CUDA 12.9、禁用 TF32，本地 12 GiB 显存、约 46 GiB WSL 可见内存。第二阶段权重约 22.86 GB，加载和预测会用到更多主机内存。整卡占用、进程 RSS 和框架显存不能相互替代。后台重定向 stderr 可留日志。结果目录不自动增加日志文件。模型只从本地读，命令执行时不需要旧工程或标准版。</p>
+<p>进度中的速度取本阶段最近约 60 秒的工作量差和时间差。稀疏更新保留窗口前沿的一个样本，实际间隔见 <code>window</code>。阶段切换后重新采样。编码和预测分别显示实际批量、units/s 和 bp/s，两段预测的分母分别为全部计划单位数和实际通过第一段门控的单位数。观测不足、总量未知或零工作量时 ETA 可为 NA。交互终端最快每秒刷新一次，后台每分钟追加摘要，阶段切换即时输出。资源每 2 或 5 秒采样一次，取不到的值记为 NA。累计有效时间不含恢复前的等待。</p>
+<h2 id="s0-9">3　用 T6 跑通两种模式</h2>
+<p>使用原始 <a href="../examples/T6.fasta">T6.fasta</a>，保留标题、折行和换行符。请在同一 Bash 终端逐块执行。下文默认从本工程读取配置。采用工程外配置文件时，给每条 <code>run</code> 命令追加相同的 <code>--config "$SETTINGS"</code>。每次看标准输出最后一行 JSON，复制 <code>directory</code> 的值，去掉 JSON 引号。默认路径为 <code>runs/results/&lt;run_id&gt;/</code>，两次编号不同。<code>--out-dir</code> 可改输出根，不要指向已有结果目录。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
   --input examples/T6.fasta \
-  --mode direct \
-  --config &quot;$SETTINGS&quot;
-python scripts/cli.py run \
+  --mode direct</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴 direct 的 directory 值 ' DIRECT</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
   --input examples/T6.fasta \
-  --mode weighted \
-  --config &quot;$SETTINGS&quot;</code></pre><p>把第二条命令返回的目录作为下文的 <code>RESULT</code>。默认正式结果位于 <code>results/&lt;run_id&gt;/</code>，有就绪单位时共 8 件。主表、回执、映射、特征组三件、预测组两件均必需。只在实际汇总时可加 <code>--export record-results</code> 生成 <code>record_results.jsonl</code>。仅在 weighted 实际准备时可选 <code>--export fragments</code>。两个导出可一起使用。片段文件不参与下一步输入。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py verify \
-  --source &quot;$RESULT&quot;
-python scripts/cli.py run \
-  --source &quot;$RESULT&quot; \
-  --from-stage aggregate \
-  --export record-results \
-  --config &quot;$SETTINGS&quot;</code></pre><p>复算的起点可选 prepare、encode、predict、aggregate、write。新编号下完整复制受信上游，原目录只读。上例新增的正式目录有 9 件。只从 write 开始时，必须已有核验通过的 JSONL，本次不再导出该输入。写表直接核对来源、依赖、摘要、顺序、身份和状态，用同一明细逐行回读。只写表的正式结果仍为 8 件，零单位为 3 件。需要另做汇总时从 aggregate 开始。</p><h2 id="s0-10">分步练习</h2><p>先 prepare。把返回的目录设为 <code>REVIEW</code>。同一次练习沿用同一个目录，direct 可把首次命令的模式改为 direct。read 仅预览，不代替 prepare 的全量预检。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step prepare \
-  --input examples/T6.fasta \
-  --mode weighted \
-  --config &quot;$SETTINGS&quot;
-python scripts/cli.py step encode \
-  --source &quot;$REVIEW&quot; \
-  --config &quot;$SETTINGS&quot;
-python scripts/cli.py step predict \
-  --source &quot;$REVIEW&quot; \
-  --config &quot;$SETTINGS&quot;
-python scripts/cli.py step aggregate \
-  --source &quot;$REVIEW&quot;
-python scripts/cli.py step write \
-  --source &quot;$REVIEW&quot;
+  --mode weighted</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴 weighted 的 directory 值 ' WEIGHTED</code></pre>
+<p>两次均应退出 0，返回 <code>"code":0</code>、<code>"status":"SUCCESS"</code>、<code>"flow_status":"COMPLETE"</code>、<code>"files":8</code>。对照以下实测值，后三列来自 <code>summary.records</code>。两种模式的 <code>failed</code> 和 <code>incomplete</code> 均为 0。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>mode</th>
+<th style="text-align:right">record_count</th>
+<th style="text-align:right">map_count</th>
+<th style="text-align:right">unit_count</th>
+<th style="text-align:right">predicted</th>
+<th style="text-align:right">skipped</th>
+<th style="text-align:right">unscoreable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>direct</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td>weighted</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">7</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s0-10">4　先核验本次交付，再比对参考主表</h2>
+<p><strong>核验原件和交付。</strong> 分别检查目录、登记文件、摘要和原始输入。两条命令都应退出 0，返回的 <code>run_id</code> 与各自运行相同，<code>flow_status</code> 为 <code>COMPLETE</code>，<code>external_input</code> 为 <code>true</code>。省略 <code>--input</code> 无法确认手边的原文件。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py verify \
+  --source "$DIRECT" \
+  --input examples/T6.fasta
 python scripts/cli.py verify \
-  --source &quot;$REVIEW&quot; \
-  --scope write</code></pre><p>正常累计 0、2、5、7、8、9 件。没有可计算单位时跳过 encode 和 predict，累计 0、2、3、4 件。练习必须保留汇总 JSONL。需要重新写表时可执行下例。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step write \
-  --source &quot;$REVIEW&quot; \
-  --replace</code></pre><p>练习写表保留 JSONL，完整时为 9 件，零单位为 4 件。每一步的实际资源条件和配置来源在 <code>run.json</code> 的 <code>stages</code> 中查阅。预测块大小以 <code>stages.predict.plan.rf_block</code> 和 <code>prediction.json</code> 的 <code>plan.rf_block</code> 为准。起始计划单独保留，修改本机设置不会改写已有上游回执。</p><p>已有练习产物必须显式指定 <code>--replace</code>，不再询问。成功替换当前组，保留可信上游并失效下游，内容相同也执行。换输入或模式另建练习。失败保留上一完整组。切换前检查原登记、常规文件、单一链接、大小及摘要。目录、链接、缺失或内容变化会阻止替换，用户笔记请使用结果清单之外的名称。若断电留下 <code>.committing</code>，应隔离该目录、保留备份并从可信副本恢复。不可直接删标记后混用。一个练习只在一台机器继续写。跨机应比对 run_id、revision 与 history。不同分支分别留存，无自动合并。</p><h2 id="s0-11">中断恢复与迁移</h2><p>将原任务的 <code>.work/&lt;run_id&gt;</code> 目录作为 <code>WORK</code>。仅接续同一计划的完整阶段，未完成阶段重算。保留原环境和设备批量条件。若输入移位，可在需要原件的步骤加 <code>--input</code>。显式地址错误不回退。摘要针对原文件字节，重新压缩也会改变身份。未完成准备且没有可信输入摘要时返回 21，需另起运行。指定的文件不存在返回 10，已有身份与新字节不一致返回 20。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py resume \
-  --source &quot;$WORK&quot; \
-  --config &quot;$SETTINGS&quot;</code></pre><p>只从 <code>write</code> 复算后若中断，保留来源正式目录及其中的 <code>record_results.jsonl</code>，对原 <code>.work</code> 目录使用上面的恢复命令。无论写表前中断，还是写完尚未发布，恢复均先锁定并核验来源，再用同一份明细核对进度和最终主表。新回执记录 <code>from_stage</code>，旧回执用已复用的汇总阶段和来源证据识别。缺证或损坏会停止恢复，原进度保留。可用的来源恢复后再续跑。若需要重新汇总，请另从 <code>aggregate</code> 发起复算。独立 <code>verify</code> 仍可只读核查已交付的默认结果，无须原始明细。</p><p>核查支持 <code>--scope all</code> 或任一产物阶段。默认只检查已登记材料，加 <code>--input</code> 可比对原件。终端状态 0 表示本次动作成功。分步或核验成功仍可能处于 INCOMPLETE。正式交付同时确认 COMPLETE、记录计数和独立核验。返回 1 表示内部错误，2 参数，10 原件，11 环境或配置，12 当前状态，20 一致性损坏，21 缺证，30 计算，31 资源，32 读写，40 目录忙。外部终止单列。分步不能跳过前置，两个模式均不支持在正式目录替换。每个动作和 step 均提供 <code>--help</code>。</p><h2 id="s0-12">结果解释和核对</h2><p class="line">- <code>row_index</code> 从 0 开始，同名和相同内容照常独立计算。单位编号含原始位置和从 1 开始的片段号。坐标两端包含。仅 ready 分配连续的 feature_index，重复内容仍有独立行。映射为 13 列，索引 4 列，矩阵为 N×1536 的 float32，概率包含七个按特征行对齐的数组。禁止依赖 ID 去重或仅比较文件名。</p><p class="line">- 读取支持折行、gzip、大小写和缺标题。FASTQ 的质量总长须与序列一致。边界损坏停止整次运行。已知空为 0，可靠定位但序列无法解码时跳过，长度记未知。原始标题或 ID 中的 NA 仍是原文。</p><p class="line">- <code>status=predicted</code> 且无正式命中时结果为 Inc Unclassified，查看 gate_pass 区分未过门控和通过后无命中。后者单位状态为 Inc_no_call。其余状态 skipped、unscoreable、incomplete、failed 的正式三格为 NA。全 N 不属于计算失败。已知空列表写空字段，未知或不适用写 NA。多标签按固定列序用半角分号连接。候选和不完整证据不增加正式计数。</p><p class="line">- weighted 保持全长分母。仅在全长门控通过且完整时报告 21 个分数。direct 对应列为 NA。CSV 采用 UTF-8 BOM，有限浮点按 binary64 最短可回读十进制写出。不要根据电子表格显示位数重新判定。表头及固定顺序见 <a href="../config/contract.json" class="">计算定义</a>。</p><p class="line">- 异常检查可以在已有结果上运行 <code>verify</code> 并选取未生成的阶段，预期返回 12。回执能核对登记与实际文件，无法独自证明整套材料未被替换。需要独立归档外部摘要。</p><p>能定位到单个单位的无效概率或明确的单位错误会记入 <code>prediction.json</code> 的 <code>failures</code>。已有的第一阶段概率及门控保留，未知标签保留缺失。其他单位继续计算。整条没有有效结论时标为 failed，有有效片段但不完整时标为 incomplete。若全部计划单位失败，或出现共享模型错误、缺少正常对照且无法归因的模型异常，返回 30，停止发布。可查 <code>.work</code> 内已完成的阶段和失败记录。</p><h2 id="s0-13">维护和来源</h2><p>唯一业务命令入口为 <a href="../scripts/cli.py" class="">cli.py</a>。在 VS Code 的 WSL 窗口使用本项目解释器，选择该入口和对应 step，在业务函数内放断点。独立函数测试直接导入模块。外部模型、真实数据、私有配置、运行结果与本地核查记录不纳入源码分发。随附文件均为人工合成测试材料，不能据此判断真实样本上的性能。详见 <a href="../LICENSE" class="">许可原文</a> 和 <a href="../THIRD_PARTY.md" class="">来源与修改</a>。</p></section><section id="doc1"><h1 id="s1-0">从 T6 到自己的第一份主表</h1><p>这 11 课按手工编写顺序排列。第一次阅读可先跑第 2 课和第 7 课的 Z，暂不接模型。序列处理始终由 <code>cli.py</code> 解析指令，自动路径按准备、编码、预测、汇总、写表执行，读取在准备内部完成。每节的文件计数只算软件登记的业务产物。涉及真实模型的数字来自安装器加入前的教学验收，保留为学习对照。练习时请记录自己的运行编号和用时。</p><p>接入模型前，先读 <a href="../LICENSE" class="">许可</a> 和 <a href="../THIRD_PARTY.md" class="">来源与修改声明</a>。在 <a href="../models/README.md" class="">模型说明</a> 找到两个权重目录，再按 <a href="../vendor/README.md" class="">源码说明</a> 区分历史计算修订和官方获取修订。检查三项配置是否各自指向正确原件。来源、授权或完整性不清时先用无模型练习。业务运行不自动安装模型，离线自用也须保留来源和许可。</p><h2 id="s1-1">第 0 课　先在纸上保住六个位置</h2><p>打开 <a href="../examples/T6.fasta" class="">T6.fasta</a>，只抄下标题和长度。R 是原始记录数，M 是准备映射行数，N 是可计算单位数。先盖住后两列，自己填写。括号里的数字是将来能在矩阵里找到的零基行号。</p><div class="tbl"><table><tr><th>row_index</th><th>原文</th><th>bp</th><th>direct</th><th>weighted</th></tr><tr><td>0</td><td>A first</td><td>1000</td><td>ready (0)</td><td>ready (0)</td></tr><tr><td>1</td><td>A second</td><td>20000</td><td>skipped</td><td>ready (1、2)</td></tr><tr><td>2</td><td>C short</td><td>120</td><td>skipped</td><td>skipped</td></tr><tr><td>3</td><td>D unknown</td><td>800</td><td>unscoreable</td><td>unscoreable</td></tr><tr><td>4</td><td>E one</td><td>1000</td><td>ready (1)</td><td>ready (3)</td></tr><tr><td>5</td><td>F one</td><td>1500</td><td>ready (2)</td><td>ready (4)</td></tr></table></div><p>实测整条为 <b>6 / 6 / 3</b>，加权为 <b>6 / 7 / 5</b>。两个 A 各有原序，0 和 4 内容相同也各有一行向量。若用 ID 或内容作字典的唯一键，这张表会少行。</p><h2 id="s1-2">第 1 课　先通入口，再填公共功能</h2><p>用 VS Code 在 WSL 窗口打开解压后的本工程根。终端也在根目录。选择 Conda 环境的 Python，打开 <a href="../scripts/cli.py" class="">cli.py</a> 与 <a href="../scripts/common.py" class="">common.py</a>。确认帮助能在没有权重时显示。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>conda activate IncFinder_Reconstruct
-python scripts/cli.py --help</code></pre><p>核对帮助里的 <code>run</code>、<code>resume</code>、<code>verify</code>、<code>step</code>。先手写参数组合检查与基本路径函数，稍后逐步补齐配置、回执和目录锁。命令里的相对文件路径从启动位置解析，配置里的相对资源根从工程根解析。</p><p>只用默认目录或先做无模型练习时，可跳过下面的路径输入。使用外部模型时，照 <a href="../config/local.example.json" class="">本机配置模板</a> 在工程外建立一份个人配置，填入三个资源目录、独立输出根和本机资源。模板使用 CUDA、batch_size 为 1，未配设备时缺省为 CPU。请将模板里的占位路径替换成实际目录。在 Bash 提示符下粘贴路径，路径中即使有空格也无需加引号。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>read -r -p &#x27;本机配置的绝对路径 &#x27; SETTINGS</code></pre><p>只有依赖实际编码或预测的部分需要权重。要在启动前核对配置字段及环境，见 <a href="#doc0" class="">运行说明</a>。保留原工程作参考，练习代码和个人配置放在自己的目录里。</p><h2 id="s1-3">模型准备　从检查到登记</h2><p>第 2 至 4 课不依赖真实权重，第 7 课可以单独做 Z。第 5、6、8 课涉及编码或预测，请先核实所用材料的来源和适用条款，完成本工程登记并检查就绪。做安装练习时可直接使用本节的小型测试，不必获取真实模型。</p><h3 id="s1-4">先读一次检查结果</h3><p>在教学版根执行。帮助列出选项，检查读取本地配置、清单、依赖版本、文件和登记依据，全程不联网、不加载模型、不写入、不启用。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py --help
-python tools/model_install.py --check</code></pre><p>在符合参考依赖、没有外部模型和本机配置的新副本中，帮助退出 0，检查退出 1。以下节选略去逐件文件明细。</p><pre><code>ntv3 acquisition=official_download access=not_attempted
+  --source "$WEIGHTED" \
+  --input examples/T6.fasta</code></pre>
+<p><strong>比对预期。</strong> <code>verify</code> 不读取参考答案。下面用 Python 标准库把两份新主表与随包的 <a href="../examples/expected/direct/sequence_results.csv">direct 参考表</a> 和 <a href="../examples/expected/weighted/sequence_results.csv">weighted 参考表</a> 分别比对。参考表来自同版计算规则及固定模型的 WSL Ubuntu、CPU、批量 1 实跑，仅用于复现公开合成样例，见<a href="../THIRD_PARTY.md">来源与使用条件</a>。T6 原文件 SHA-256 为 <code>90288ba01b90a85af4d8e8247e739f3e77b76d5703aed396357c9dcbe4260b57</code>。随包 D0 练习或其他同名文件不能替代 T6。</p>
+<p>在工程根复制整块，包含最后一行 <code>PY</code>。逐表核对表头、列序、原行序和 6×38 个值。空字段与字面量 <code>NA</code> 分开。仅 weighted 的有效长度占比、一级加权值和 21 个有效分数用有限数值比较，绝对差不超过 <code>1e-7</code>。其余逐字段精确匹配。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python - "$DIRECT" "$WEIGHTED" &lt;&lt;'PY'
+import csv, math, sys
+from pathlib import Path
+
+def read_table(path):
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.reader(f, strict=True))
+    if len(rows) != 7 or any(len(r) != 38 for r in rows):
+        raise SystemExit(f"{path} 需要 1 行表头和 6 行数据，每行 38 列")
+    return rows
+
+for mode, root in zip(("direct", "weighted"), sys.argv[1:], strict=True):
+    actual = Path(root) / "sequence_results.csv"
+    ref = Path("examples/expected") / mode / actual.name
+    if not root or actual.resolve() == ref.resolve():
+        raise SystemExit("请使用本次运行的 directory")
+    want, got = read_table(ref), read_table(actual)
+    if want[0] != got[0]:
+        raise SystemExit(f"{mode} 表头或列序不同")
+    worst = 0.0
+    for i, (a, b) in enumerate(zip(want[1:], got[1:])):
+        for k, (x, y) in enumerate(zip(a, b)):
+            where = f"{mode} row_index={i} {want[0][k]}"
+            if mode == "weighted" and (k in (7, 8) or 12 &lt;= k &lt; 33) and x not in ("", "NA"):
+                try:
+                    value = float(y)
+                except ValueError:
+                    raise SystemExit(f"{where} 应为数值，实际 {y!r}")
+                delta = abs(value - float(x))
+                if not math.isfinite(value) or delta &gt; 1e-7:
+                    raise SystemExit(f"{where} 预期 {x}，实际 {y}")
+                worst = max(worst, delta)
+            elif x != y:
+                raise SystemExit(f"{where} 预期 {x!r}，实际 {y!r}")
+    print(f"{mode} PASS 6 x 38  max_abs={worst:g}")
+PY</code></pre>
+<p>成功时输出 <code>direct PASS 6 x 38</code> 和 <code>weighted PASS 6 x 38</code>，每行还列出最大绝对差。两版 CPU 参考运行均为 <code>max_abs=0</code>。失败时按首处差异排查输入字节、模式、版本、配置和设备。保留现场，不要改表、填空或放宽容差。该比对只检查这两份主表，无法证明中间数组完全相同，也不能评价预测准确率。</p>
+<h2 id="s0-11">5　运行自己的数据</h2>
+<p>先完成上面的样例。将获准处理的单份 FASTA、FASTQ 或其 gzip 原件放在工程外，保留原文件。输入路径时直接粘贴绝对路径，路径含空格也不要加引号。以下以 weighted 为例。需要逐整条评分时将模式改为 direct，超出长度上限的记录会跳过。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '输入文件的绝对路径 ' INPUT</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
+  --input "$INPUT" \
+  --mode weighted</code></pre>
+<p>记录这次的 <code>run_id</code> 和 <code>directory</code>，不要沿用 T6 的目录。将这次返回的路径读入 <code>RESULT</code>，再核查原输入。自己的样本没有随包预期表，不要用 T6 的数值作判据。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '本次自有输入的 directory 值 ' RESULT</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py verify \
+  --source "$RESULT" \
+  --input "$INPUT"</code></pre>
+<h2 id="s0-12">6　检查本次结果</h2>
+<ul>
+<li>☐ 正式运行和带原输入的核验均退出 0。两次 <code>run_id</code>、模式、记录数与目录一致，<code>flow_status=COMPLETE</code> 且核验返回 <code>external_input=true</code>。检查 <code>summary.records</code> 的各状态数之和与原输入记录数一致。</li>
+<li>☐ 查看 <code>sequence_results.csv</code> 和 <code>run.json</code>。主表一条输入一行、38 列，<code>row_index</code> 从 0 连续递增。同名记录也各占一行。用只读方式查看，避免电子表格改写标识、空字段或精度。</li>
+<li>☐ 对照 <code>details/prepared/record_map.tsv</code> 与 <code>map_count</code>。有计算单位时还应有 <code>details/features/</code> 下的 <code>feature_index.tsv</code>、<code>features.npy</code>、<code>features.json</code> 及 <code>details/prediction/</code> 下的 <code>probabilities.npz</code>、<code>prediction.json</code>。默认 8 件，零单位时只有主表、运行回执和映射共 3 件。可选导出另计。</li>
+<li>☐ 逐条看 <code>status</code> 与 <code>reason</code>。对 <code>skipped</code>、<code>unscoreable</code> 核实输入及长度。对 <code>failed</code>、<code>incomplete</code> 追查 <code>failed_unit_ids</code>、<code>prediction.json</code> 的 <code>failures</code> 和错误输出。<code>COMPLETE</code> 表示交付完成，仍需判断每条结果能否使用。</li>
+</ul>
+<h2 id="s0-13">7　从一行主表追溯到输入和版本</h2>
+<p>回到第 3 节的 <code>WEIGHTED</code>。用 <code>row_index=1</code> 定位第二条 <code>A second</code>，不能只搜 <code>record_id=A</code>。用映射中的 <code>unit_id</code> 和 <code>unit_sha256</code> 核对特征索引，再用零基 <code>feature_index</code> 读取矩阵和七个数组的对应行。以下只读取已有结果。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python - "$WEIGHTED" &lt;&lt;'PY'
+import csv, json, sys
+from pathlib import Path
+import numpy as np
+
+root = Path(sys.argv[1])
+def rows(name, sep="\t"):
+    with (root / name).open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f, delimiter=sep))
+
+row = rows("sequence_results.csv", ",")[1]
+print(row["row_index"], row["header"], row["result"])
+parts = rows("details/prepared/record_map.tsv")
+index = rows("details/features/feature_index.tsv")
+units = {}
+for part in parts:
+    if part["row_index"] == row["row_index"] and part["plan_status"] == "ready":
+        units[part["unit_id"]] = part["unit_sha256"]
+        print(part)
+positions = []
+for item in index:
+    if item["unit_id"] in units:
+        if units[item["unit_id"]] != item["unit_sha256"]:
+            raise SystemExit("单位摘要不符")
+        positions.append(int(item["feature_index"]))
+        print(item)
+if positions != [1, 2]:
+    raise SystemExit("请检查是否为 T6 的 weighted 结果")
+x = np.load(root / "details/features/features.npy", allow_pickle=False)
+print(x.shape)
+with np.load(root / "details/prediction/probabilities.npz", allow_pickle=False) as data:
+    print(data.files)
+    print(data["stage1"][positions].tolist(), data["gate"][positions].tolist())
+    print(np.isnan(data["stage2"][positions]).sum())
+run = json.loads((root / "run.json").read_text(encoding="utf-8"))
+print(run["run_id"], run["input_sha256"], run["flow_status"])
+PY</code></pre>
+<p>这条记录共 20,000 bp。两个单位 <code>R000001_S001</code>、<code>R000001_S002</code> 的闭区间分别为 1 至 10,000 和 10,001 至 20,000，各占 0.5。特征矩阵形状为 <code>(5, 1536)</code>，对应第 1、2 号行。一级值 <code>0.20000000298023224</code> 和 <code>0.17800000309944153</code> 的加权和为 <code>0.18900000303983688</code>。两片都未过门，二级 42 个位置均缺失，主表为 <code>predicted</code>、<code>gate_pass=0</code>、<code>Inc Unclassified</code>、命中数 0。direct 同一行因 <code>above_maximum_length</code> 跳过。自己的输入按实际行号、映射与就绪单位查找，不能套用这两个索引。</p>
+<p>长期复核请一起保留以下材料，私有路径和回执仅在本机保存。</p>
+<ol>
+<li>原输入字节、运行命令、终端回显和<strong>整个结果目录</strong>。在 <code>run.json</code> 核 <code>input_sha256</code>、<code>input_info</code>、<code>length_mode</code>、<code>plan</code>、<code>environment</code> 及 <code>files</code>。重压缩会改变输入摘要。</li>
+<li>当时的配置、环境文件及实际包版本。查 <code>stages.encode</code> 和 <code>stages.predict</code> 的 <code>config_source</code>、<code>plan</code>、<code>rules_sha256</code> 与 <code>implementation</code>。按实际阶段查，零单位时没有编码和预测。</li>
+<li>对应工程的成功安装回执 <code>.install/receipts/&lt;install_id&gt;.json</code> 和当时的资产、分发、计算清单及阈值。按 <code>location</code>、<code>items</code>、各文件摘要和配置核对登记，保存对应 <code>install_id</code> 与 <code>run_id</code> 的关系。运行回执不能单独确定唯一的安装编号或源码提交。</li>
+<li>软件提交号或下载包及其摘要。另存文件清单与校验值，在有权保留的范围内保存外部材料或其固定来源。跨机时重新登记，先用原输入核验旧结果，再在新目录复跑比较。</li>
+</ol>
+<h2 id="s0-14">实测范围和常见问题</h2>
+<p>Linux x86-64 下已在 WSL Ubuntu 用独立环境完成自备 7＋4 件后的 RF 冷获取、校验登记、离线复用、T6 双模式与带原输入核验。原生 Linux 已验证复用已有文件和独立登记，T6 在 CPU 及 V100 上以 FP32、批量 1 编码，RF 使用 CPU。原生环境未重复在线冷取，其他 GPU、系统、任意样本及外部科学性能不在这些结论内。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>现象</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>依赖求解失败或找不到模块</td>
+<td>核对平台、Conda 环境、Python 版本和当前目录。不要混用别的工程解释器</td>
+</tr>
+<tr>
+<td>检查退出 1 或业务退出 11</td>
+<td>先排查配置空值、目录及版本，再按 <code>--check</code> 提示补缺或登记。配置错误时不要手工修改回执</td>
+</tr>
+<tr>
+<td>网络中断、安装未启用</td>
+<td>保留缓存和标记，按同一来源重试。若已合法备齐全部原件，可在无未完成事务的独立目标离线登记</td>
+</tr>
+<tr>
+<td>业务退出 20 或 21</td>
+<td>保留失败现场，检查输入及依赖文件摘要，找回原件或新建运行。不要覆盖旧结果</td>
+</tr>
+<tr>
+<td>资源不足或目录忙</td>
+<td>检查主机内存、磁盘和设备占用，等已有写入结束。未完成的工作按下文恢复</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s0-15">可选导出和复算</h2>
+<p>以下 <code>RESULT</code> 应指向通过核验、有计算单位的完整结果。仅在实际汇总时可加 <code>--export record-results</code> 生成 <code>record_results.jsonl</code>。仅在 weighted 实际准备时可选 <code>--export fragments</code>。两个导出可一起使用。片段文件不参与下一步输入。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py verify \
+  --source "$RESULT"
+python scripts/cli.py run \
+  --source "$RESULT" \
+  --from-stage aggregate \
+  --export record-results</code></pre>
+<p>复算的起点可选 prepare、encode、predict、aggregate、write。新编号下完整复制受信上游，原目录只读。上例新增的正式目录有 9 件。只从 write 开始时，必须已有核验通过的 JSONL，本次不再导出该输入。写表直接核对来源、依赖、摘要、顺序、身份和状态，用同一明细逐行回读。只写表的正式结果仍为 8 件，零单位为 3 件。需要另做汇总时从 aggregate 开始。</p>
+<h2 id="s0-16">分步练习</h2>
+<p>外置配置文件用户请给 prepare、encode、predict 和 resume 追加同一 <code>--config "$SETTINGS"</code>。先 prepare。把返回的目录设为 <code>REVIEW</code>。同一次练习沿用同一个目录，direct 可把首次命令的模式改为 direct。read 仅预览，不代替 prepare 的全量预检。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step prepare \
+  --input examples/T6.fasta \
+  --mode weighted</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴 prepare 的 directory 值 ' REVIEW</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step encode \
+  --source "$REVIEW"
+python scripts/cli.py step predict \
+  --source "$REVIEW"
+python scripts/cli.py step aggregate \
+  --source "$REVIEW"
+python scripts/cli.py step write \
+  --source "$REVIEW"
+python scripts/cli.py verify \
+  --source "$REVIEW" \
+  --scope write</code></pre>
+<p>正常累计 0、2、5、7、8、9 件。没有可计算单位时跳过 encode 和 predict，累计 0、2、3、4 件。练习必须保留汇总 JSONL。需要重新写表时可执行下例。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step write \
+  --source "$REVIEW" \
+  --replace</code></pre>
+<p>练习写表保留 JSONL，完整时为 9 件，零单位为 4 件。每一步的实际资源条件和配置来源在 <code>run.json</code> 的 <code>stages</code> 中查阅。预测块大小以 <code>stages.predict.plan.rf_block</code> 和 <code>prediction.json</code> 的 <code>plan.rf_block</code> 为准。起始计划单独保留，修改本机设置不会改写已有上游回执。</p>
+<p>已有练习产物必须显式指定 <code>--replace</code>，不再询问。成功替换当前组，保留可信上游并失效下游，内容相同也执行。换输入或模式另建练习。失败保留上一完整组。切换前检查原登记、常规文件、单一链接、大小及摘要。目录、链接、缺失或内容变化会阻止替换，用户笔记请使用结果清单之外的名称。若断电留下 <code>.committing</code>，应隔离该目录、保留备份并从可信副本恢复。不可直接删标记后混用。一个练习只在一台机器继续写。跨机应比对 run_id、revision 与 history。不同分支分别留存，无自动合并。</p>
+<h2 id="s0-17">中断恢复与迁移</h2>
+<p>将原任务的 <code>.work/&lt;run_id&gt;</code> 目录作为 <code>WORK</code>。仅接续同一计划的完整阶段，未完成阶段重算。保留原环境和设备批量条件。若输入移位，可在需要原件的步骤加 <code>--input</code>。显式地址错误不回退。摘要针对原文件字节，重新压缩也会改变身份。未完成准备且没有可信输入摘要时返回 21，需另起运行。指定的文件不存在返回 10，已有身份与新字节不一致返回 20。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴未完成的工作目录路径 ' WORK</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py resume \
+  --source "$WORK"</code></pre>
+<p>只从 <code>write</code> 复算后若中断，保留来源正式目录及其中的 <code>record_results.jsonl</code>，对原 <code>.work</code> 目录使用上面的恢复命令。无论写表前中断，还是写完尚未发布，恢复均先锁定并核验来源，再用同一份明细核对进度和最终主表。新回执记录 <code>from_stage</code>，旧回执用已复用的汇总阶段和来源证据识别。缺证或损坏会停止恢复，原进度保留。可用的来源恢复后再续跑。若需要重新汇总，请另从 <code>aggregate</code> 发起复算。独立 <code>verify</code> 仍可只读核查已交付的默认结果，无须原始明细。</p>
+<p>核查支持 <code>--scope all</code> 或任一产物阶段。默认只检查已登记材料，加 <code>--input</code> 可比对原件。终端状态 0 表示本次动作成功。分步或核验成功仍可能处于 INCOMPLETE。正式交付同时确认 COMPLETE、记录计数和独立核验。返回 1 表示内部错误，2 参数，10 原件，11 环境或配置，12 当前状态，20 一致性损坏，21 缺证，30 计算，31 资源，32 读写，40 目录忙。外部终止单列。分步不能跳过前置，两个模式均不支持在正式目录替换。每个动作和 step 均提供 <code>--help</code>。</p>
+<h2 id="s0-18">结果解释和核对</h2>
+<ul>
+<li><code>row_index</code> 从 0 开始，同名和相同内容照常独立计算。单位编号含原始位置和从 1 开始的片段号。坐标两端包含。仅 ready 分配连续的 feature_index，重复内容仍有独立行。映射为 13 列，索引 4 列，矩阵为 N×1536 的 float32，概率包含七个按特征行对齐的数组。禁止依赖 ID 去重或仅比较文件名。</li>
+<li>读取支持折行、gzip、大小写和缺标题。FASTQ 的质量总长须与序列一致。边界损坏停止整次运行。已知空为 0，可靠定位但序列无法解码时跳过，长度记未知。原始标题或 ID 中的 NA 仍是原文。</li>
+<li><code>status=predicted</code> 且无正式命中时结果为 Inc Unclassified，查看 gate_pass 区分未过门控和通过后无命中。后者单位状态为 Inc_no_call。其余状态 skipped、unscoreable、incomplete、failed 的正式三格为 NA。全 N 不属于计算失败。已知空列表写空字段，未知或不适用写 NA。多标签按固定列序用半角分号连接。候选和不完整证据不增加正式计数。</li>
+<li>weighted 保持全长分母。仅在全长门控通过且完整时报告 21 个分数。direct 对应列为 NA。CSV 采用 UTF-8 BOM，有限浮点按 binary64 最短可回读十进制写出。不要根据电子表格显示位数重新判定。表头及固定顺序见 <a href="../config/contract.json">计算定义</a>。</li>
+<li>异常检查可以在已有结果上运行 <code>verify</code> 并选取未生成的阶段，预期返回 12。回执能核对登记与实际文件，无法独自证明整套材料未被替换。需要独立归档外部摘要。</li>
+</ul>
+<p>能定位到单个单位的无效概率或明确的单位错误会记入 <code>prediction.json</code> 的 <code>failures</code>。已有的第一阶段概率及门控保留，未知标签保留缺失。其他单位继续计算。整条没有有效结论时标为 failed，有有效片段但不完整时标为 incomplete。若全部计划单位失败，或出现共享模型错误、缺少正常对照且无法归因的模型异常，返回 30，停止发布。可查 <code>.work</code> 内已完成的阶段和失败记录。</p>
+<h2 id="s0-19">维护和来源</h2>
+<p>唯一业务命令入口为 <a href="../scripts/cli.py">cli.py</a>。在 VS Code 的 WSL 窗口使用本项目解释器，选择该入口和对应 step，在业务函数内放断点。独立函数测试直接导入模块。除两份 T6 参考主表外，运行结果和本地核查记录均不纳入源码分发。外部模型、真实数据和私有配置也不随附。示例输入为人工合成测试材料，不能据此判断真实样本上的性能。详见 <a href="../LICENSE">许可原文</a> 和 <a href="../THIRD_PARTY.md">来源与修改</a>。</p>
+</section><section id="doc1"><h1 id="s1-0">从 T6 到自己的第一份主表</h1>
+<p>这 11 课按手工编写顺序排列。第一次阅读可先跑第 2 课和第 7 课的 Z，暂不接模型。序列处理始终由 <code>cli.py</code> 解析指令，自动路径按准备、编码、预测、汇总、写表执行，读取在准备内部完成。每节的文件计数只算软件登记的业务产物。当前版本的首装、独立登记和 T6 双模式已实测。先按 <a href="#doc0">README</a> 跑完两份主表并比对，再分步练习。历史故障练习和模拟输入另有说明。练习时请记录自己的运行编号和用时。</p>
+<p>接入模型前，先读 <a href="../LICENSE">许可</a> 和 <a href="../THIRD_PARTY.md">来源与修改声明</a>。在 <a href="../models/README.md">模型说明</a> 找到两个权重目录，再按 <a href="../vendor/README.md">源码说明</a> 区分历史计算修订和官方获取修订。检查三项配置是否各自指向正确原件。来源、授权或完整性不清时先用无模型练习。业务运行不自动安装模型，离线自用也须保留来源和许可。</p>
+<h2 id="s1-1">第 0 课　先在纸上保住六个位置</h2>
+<p>打开 <a href="../examples/T6.fasta">T6.fasta</a>，只抄下标题和长度。R 是原始记录数，M 是准备映射行数，N 是可计算单位数。先盖住后两列，自己填写。括号里的数字是将来能在矩阵里找到的零基行号。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>row_index</th>
+<th>原文</th>
+<th style="text-align:right">bp</th>
+<th>direct</th>
+<th>weighted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>A first</td>
+<td style="text-align:right">1000</td>
+<td>ready (0)</td>
+<td>ready (0)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>A second</td>
+<td style="text-align:right">20000</td>
+<td>skipped</td>
+<td>ready (1、2)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>C short</td>
+<td style="text-align:right">120</td>
+<td>skipped</td>
+<td>skipped</td>
+</tr>
+<tr>
+<td>3</td>
+<td>D unknown</td>
+<td style="text-align:right">800</td>
+<td>unscoreable</td>
+<td>unscoreable</td>
+</tr>
+<tr>
+<td>4</td>
+<td>E one</td>
+<td style="text-align:right">1000</td>
+<td>ready (1)</td>
+<td>ready (3)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>F one</td>
+<td style="text-align:right">1500</td>
+<td>ready (2)</td>
+<td>ready (4)</td>
+</tr>
+</tbody>
+</table></div>
+<p>实测整条为 <strong>6 / 6 / 3</strong>，加权为 <strong>6 / 7 / 5</strong>。两个 A 各有原序，0 和 4 内容相同也各有一行向量。若用 ID 或内容作字典的唯一键，这张表会少行。</p>
+<h2 id="s1-2">第 1 课　先通入口，再填公共功能</h2>
+<p>按 <a href="#doc0">README 第 1 节</a> 获取教学版并创建环境。用 VS Code 在 WSL 窗口打开本工程根。终端也在根目录。选择 Conda 环境的 Python，打开 <a href="../scripts/cli.py">cli.py</a> 与 <a href="../scripts/common.py">common.py</a>。确认帮助能在没有权重时显示。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">conda activate IncFinder_Reconstruct
+python scripts/cli.py --help</code></pre>
+<p>核对帮助里的 <code>run</code>、<code>resume</code>、<code>verify</code>、<code>step</code>。先手写参数组合检查与基本路径函数，稍后逐步补齐配置、回执和目录锁。命令里的相对文件路径从启动位置解析，配置里的相对资源根从工程根解析。</p>
+<p>使用默认目录、私有 <code>config/local.json</code> 或无模型练习时跳过下面的输入。外部模型也可以使用工程内的 <code>config/local.json</code>，照<a href="../config/local.example.json">本机配置模板</a>把三个路径都换成实际绝对路径。模板使用 CPU、batch_size 为 1。仅当配置文件也放在工程外时，执行下一行，在提示符后输入已填好的配置文件绝对路径，不加引号。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '本机配置的绝对路径 ' SETTINGS</code></pre>
+<p>只有依赖实际编码或预测的部分需要权重。要在启动前核对配置字段及环境，见 <a href="#doc0">运行说明</a>。保留原工程作参考，练习代码和个人配置放在自己的目录里。</p>
+<h2 id="s1-3">模型准备　从检查到登记</h2>
+<p>第 2 至 4 课不依赖真实权重，第 7 课可以单独做 Z。第 5、6、8 课涉及编码或预测，请先核实所用材料的来源和适用条款，完成本工程登记并检查就绪。做安装练习时可直接使用本节的小型测试，不必获取真实模型。</p>
+<h3 id="s1-4">先读一次检查结果</h3>
+<p>在教学版根执行。帮助列出选项，检查读取本地配置、清单、依赖版本、文件和登记依据，全程不联网、不加载模型、不写入、不启用。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py --help
+python tools/model_install.py --check</code></pre>
+<p>在符合参考依赖、没有外部模型和本机配置的新副本中，帮助退出 0，检查退出 1。以下节选略去逐件文件明细。</p>
+<pre><code class="language-text">ntv3 acquisition=official_download access=not_attempted
 vendor acquisition=user_provided access=not_attempted
 rf acquisition=official_download access=not_attempted
-integrity=incomplete compatibility=compatible registration=unregistered readiness=not_ready</code></pre><p><code>acquisition</code> 说明材料的获取途径。<code>access=not_attempted</code> 表示本次没有联系上游，不能从中推断访问权限。最后一行依次说明文件是否完整、环境是否兼容、本工程是否已登记和技术上能否使用。备齐全套材料后检查会读取约 27.36 GB。</p><div class="tbl"><table><tr><th>检查结果</th><th>退出码</th><th>下一步</th></tr><tr><td>缺件、内容不符或依赖不兼容</td><td>1</td><td>查看出错路径或依赖名称，保护原件，核对来源与版本</td></tr><tr><td>文件完整、环境兼容、尚未登记</td><td>1</td><td>用相同配置执行原地登记，再检查一次</td></tr><tr><td>文件完整、兼容、登记有效且事务检查通过</td><td>0</td><td>可以继续对应的模型步骤</td></tr><tr><td>选项冲突或参数错误</td><td>2</td><td>按帮助修正参数后重试</td></tr></table></div><p>例如在临时目录中准备 13 件合成材料，先检查，再原地登记，最后复查。下面一个测试覆盖这三个步骤，检查前后还会核对目录内容和修改时间。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -p no:cacheprovider -q \
-  tests/test_pub_v2.py::test_f01_complete_requires_local_registration</code></pre><p>预期 <code>1 passed</code>。第一次检查时 <code>integrity=complete</code>、<code>compatibility=compatible</code>，但 <code>registration=unregistered</code>、<code>readiness=not_ready</code>，返回 1。原地登记成功返回 0。第二次检查变为 <code>registration=registered</code>、<code>readiness=ready</code>，返回 0。若只拷贝旧格式回执或别的工程的回执，仍无法完成本工程登记。</p><h3 id="s1-5">哪些材料要自己准备</h3><p>先读 <a href="../config/model_delivery.json" class="">分发清单</a> 中的仓库、修订和获取途径，再按 <a href="../config/assets.json" class="">资产表</a> 里的路径、大小和 SHA-256 核对原件。产品目录只附说明和工程阈值，不附带以下 13 件材料。</p><div class="tbl"><table><tr><th>来源</th><th>数量</th><th>需要做的准备</th></tr><tr><td>ntv3，修订 A</td><td>7</td><td>获准后自行从官方取得权重和随附文件。清单写有 <code>official_download</code>，本版仍须由用户预先准备，安装器尚未开放此来源的自动取件</td></tr><tr><td>vendor，修订 C</td><td>4</td><td>自行取得对应源码原件，保留原名和内容。任何安装模式都不联网探测或下载这四件</td></tr><tr><td>rf，发行标签 v0.5.0rc2</td><td>2</td><td>复用已有完整权重，或让安装器从原发行页按需补缺。第一阶段为整件，第二阶段的 22 卷合并后计一件</td></tr></table></div><p>请分别按两个上游仓库的要求取得访问资格，保留来源和许可。安装器只做技术核验，不提示再次接受许可。先确认材料可信，再执行第三方源码或加载 joblib。不要把凭据写进命令、配置或回执。转交、镜像和对外服务须另核对应权利。</p><h3 id="s1-6">先确定目标，再选来源</h3><p>沿着 <a href="../config/local.example.json" class="">配置示例</a> 找到三项目标。安装和业务入口共用选择顺序，显式 <code>--config FILE</code> 优先，然后是本工程的 <code>config/local.json</code>，都没有时用工程内默认值。选择一份配置，显式配置错误就停止。三个键须同时提供或同时省略。</p><div class="tbl"><table><tr><th>目标键</th><th>工程内默认值</th><th>本人私有共享示例</th></tr><tr><td>nt_dir</td><td>models/ntv3</td><td>/data/private/0.5.0rc2/models/ntv3</td></tr><tr><td>vendor_dir</td><td>vendor/ntv3</td><td>/data/private/0.5.0rc2/vendor/ntv3</td></tr><tr><td>rf_dir</td><td>models/rf</td><td>/data/private/0.5.0rc2/models/rf</td></tr></table></div><p>示例路径仅供替换。配置内的相对目录从工程根算起，命令中的 FILE 和 DIR 从启动目录算起。工程外的目标请用绝对路径。三个专用目录不能重叠、使用链接或混入其他文件。同一用户的两版工程可指向同一批私有材料，每个工程单独核验和登记，结果目录也要分开。更换主机、用户或工程位置后重新核验和登记，不要复制回执。不同用户应隔离各自的工程、模型、配置与记录。</p><h3 id="s1-7">六个场景，逐个选择</h3><p>以下命令按需选择，不必依次执行。外部配置和离线来源根须事先存在。检查、登记和业务加载要使用同一份目标配置。</p><p><b>1　首次补齐 RF。</b> 先在目标目录放好 7 件 NTv3 和 4 份配套源码。默认安装核对版本、目录、空间和已有文件，复用合格材料，仅在 RF 缺件且需要网络时访问原发行地址。若缺少自备文件，按提示补齐原件后重跑。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py</code></pre><p><b>2　外部目标。</b> 使用第 1 课选好的个人配置。安装器不会修改配置。运行时传同一份配置。若已使用工程内 local.json，可省略配置选项。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --config &quot;$SETTINGS&quot;</code></pre><p><b>3　现有目标原地复用。</b> 未给 DIR 时仅核验目标并在本工程登记，首次登记不要求有历史回执。不写模型、不复制、不联网。上次安装遗留未完成事务时，保留现场并重跑原命令。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py --offline</code></pre><p><b>4　从自备目录导入。</b> DIR 是含 models/ntv3、vendor/ntv3 和 models/rf 的来源根，不是单个目录或压缩包。已获准在本人范围内使用的标准目录也可作为材料。异址先验来源三目录全部 13 件，目标已有 12 件时只补所缺 1 件。即使目标已齐，来源缺件或同长改坏也会拒绝。来源与目标完全一致时原地核验。离线失败不回退到网络。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --offline /data/IncFinder_Offline/0.5.0rc2</code></pre><p><b>5　只检查。</b> 本节开头的 <code>--check</code> 不登记、不修复、不加载。与两种离线形式都互斥，冲突时退出 2。指定配置的三个组合如下，按需选择。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py \
-  --config &quot;$SETTINGS&quot; \
+integrity=incomplete compatibility=compatible registration=unregistered readiness=not_ready</code></pre>
+<p><code>acquisition</code> 说明材料的获取途径。<code>access=not_attempted</code> 表示本次没有联系上游，不能从中推断访问权限。最后一行依次说明文件是否完整、环境是否兼容、本工程是否已登记和技术上能否使用。备齐全套材料后检查会读取约 27.36 GB。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>检查结果</th>
+<th style="text-align:right">退出码</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>缺件、内容不符或依赖不兼容</td>
+<td style="text-align:right">1</td>
+<td>查看出错路径或依赖名称，保护原件，核对来源与版本</td>
+</tr>
+<tr>
+<td>文件完整、环境兼容、尚未登记</td>
+<td style="text-align:right">1</td>
+<td>用相同配置执行原地登记，再检查一次</td>
+</tr>
+<tr>
+<td>文件完整、兼容、登记有效且事务检查通过</td>
+<td style="text-align:right">0</td>
+<td>可以继续对应的模型步骤</td>
+</tr>
+<tr>
+<td>选项冲突或参数错误</td>
+<td style="text-align:right">2</td>
+<td>按帮助修正参数后重试</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如在临时目录中准备 13 件合成材料，先检查，再原地登记，最后复查。下面一个测试覆盖这三个步骤，检查前后还会核对目录内容和修改时间。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python -m pytest -p no:cacheprovider -q \
+  tests/test_pub_v2.py::test_f01_complete_requires_local_registration</code></pre>
+<p>预期 <code>1 passed</code>。第一次检查时 <code>integrity=complete</code>、<code>compatibility=compatible</code>，但 <code>registration=unregistered</code>、<code>readiness=not_ready</code>，返回 1。原地登记成功返回 0。第二次检查变为 <code>registration=registered</code>、<code>readiness=ready</code>，返回 0。若只拷贝旧格式回执或别的工程的回执，仍无法完成本工程登记。</p>
+<h3 id="s1-5">哪些材料要自己准备</h3>
+<p>先读 <a href="../config/model_delivery.json">分发清单</a> 中的仓库、修订和获取途径，再按 <a href="../config/assets.json">资产表</a> 里的路径、大小和 SHA-256 核对原件。产品目录只附说明和工程阈值，不附带以下 13 件材料。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>来源</th>
+<th style="text-align:right">数量</th>
+<th>需要做的准备</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ntv3，修订 A</td>
+<td style="text-align:right">7</td>
+<td>获准后自行从官方取得权重和随附文件。清单写有 <code>official_download</code>，本版仍须由用户预先准备，安装器尚未开放此来源的自动取件</td>
+</tr>
+<tr>
+<td>vendor，修订 C</td>
+<td style="text-align:right">4</td>
+<td>自行取得对应源码原件，保留原名和内容。任何安装模式都不联网探测或下载这四件</td>
+</tr>
+<tr>
+<td>rf，发行标签 v0.5.0rc2</td>
+<td style="text-align:right">2</td>
+<td>复用已有完整权重，或让安装器从原发行页按需补缺。第一阶段为整件，第二阶段的 22 卷合并后计一件</td>
+</tr>
+</tbody>
+</table></div>
+<p>请分别按两个上游仓库的要求取得访问资格，保留来源和许可。安装器只做技术核验，不提示再次接受许可。先确认材料可信，再执行第三方源码或加载 joblib。不要把凭据写进命令、配置或回执。转交、镜像和对外服务须另核对应权利。</p>
+<h3 id="s1-6">先确定目标，再选来源</h3>
+<p>沿着 <a href="../config/local.example.json">配置示例</a> 找到三项目标。安装和业务入口共用选择顺序，显式 <code>--config FILE</code> 优先，然后是本工程的 <code>config/local.json</code>，都没有时用工程内默认值。选择一份配置，显式配置错误就停止。三个键须同时提供或同时省略。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>目标键</th>
+<th>工程内默认值</th>
+<th>本人私有共享示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nt_dir</td>
+<td>models/ntv3</td>
+<td>/data/private/0.5.0rc2/models/ntv3</td>
+</tr>
+<tr>
+<td>vendor_dir</td>
+<td>vendor/ntv3</td>
+<td>/data/private/0.5.0rc2/vendor/ntv3</td>
+</tr>
+<tr>
+<td>rf_dir</td>
+<td>models/rf</td>
+<td>/data/private/0.5.0rc2/models/rf</td>
+</tr>
+</tbody>
+</table></div>
+<p>示例路径仅供替换。配置内的相对目录从工程根算起，命令中的 FILE 和 DIR 从启动目录算起。工程外的目标请用绝对路径。三个专用目录不能重叠、使用链接或混入其他文件。同一用户的两版工程可指向同一批私有材料，每个工程单独核验和登记，结果目录也要分开。更换主机、用户或工程位置后重新核验和登记，不要复制回执。不同用户应隔离各自的工程、模型、配置与记录。</p>
+<h3 id="s1-7">六个场景，逐个选择</h3>
+<p>以下命令按需选择，不必依次执行。外部配置和离线来源根须事先存在。检查、登记和业务加载要使用同一份目标配置。</p>
+<p><strong>1　首次补齐 RF。</strong> 先在目标目录放好 7 件 NTv3 和 4 份配套源码。默认安装核对版本、目录、空间和已有文件，复用合格材料，仅在 RF 缺件且需要网络时访问原发行地址。若缺少自备文件，按提示补齐原件后重跑。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py</code></pre>
+<p><strong>2　外部目标。</strong> 使用第 1 课选好的个人配置。安装器不会修改配置。运行时传同一份配置。若已使用工程内 local.json，可省略配置选项。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --config "$SETTINGS"</code></pre>
+<p><strong>3　现有目标原地复用。</strong> 未给 DIR 时仅核验目标并在本工程登记，首次登记不要求有历史回执。不写模型、不复制、不联网。上次安装遗留未完成事务时，保留现场并重跑原命令。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py --offline</code></pre>
+<p><strong>4　从自备目录导入。</strong> DIR 是含 models/ntv3、vendor/ntv3 和 models/rf 的来源根，不是单个目录或压缩包。已获准在本人范围内使用的标准目录也可作为材料。异址先验来源三目录全部 13 件，目标已有 12 件时只补所缺 1 件。即使目标已齐，来源缺件或同长改坏也会拒绝。来源与目标完全一致时原地核验。离线失败不回退到网络。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --offline /data/IncFinder_Offline/0.5.0rc2</code></pre>
+<p><strong>5　只检查。</strong> 本节开头的 <code>--check</code> 不登记、不修复、不加载。与两种离线形式都互斥，冲突时退出 2。指定配置的三个组合如下，按需选择。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py \
+  --config "$SETTINGS" \
   --offline
 python tools/model_install.py \
-  --config &quot;$SETTINGS&quot; \
+  --config "$SETTINGS" \
   --offline /data/IncFinder_Offline/0.5.0rc2
 python tools/model_install.py \
-  --config &quot;$SETTINGS&quot; \
-  --check</code></pre><p><b>6　中断后重复原命令。</b> 保留 <code>.incfinder-cache/</code> 和 <code>.incfinder-pending</code> 事务标记，不要手工清理。按原配置、来源和联网方式重跑。例如第 1 种场景中断时只重跑下面一条。已有完整分卷照常核验，残卷需要匹配来源、偏移、已收摘要、强 ETag 和响应区间。验证不通过时不能把新内容直接拼到旧残卷。业务的 resume 只恢复序列任务。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python tools/model_install.py</code></pre><h3 id="s1-8">不取真实权重，观察一次断流</h3><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -p no:cacheprovider -q \
+  --config "$SETTINGS" \
+  --check</code></pre>
+<p><strong>6　中断后重复原命令。</strong> 保留 <code>.incfinder-cache/</code> 和 <code>.incfinder-pending</code> 事务标记，不要手工清理。按原配置、来源和联网方式重跑。例如第 1 种场景中断时只重跑下面一条。已有完整分卷照常核验，残卷需要匹配来源、偏移、已收摘要、强 ETag 和响应区间。验证不通过时不能把新内容直接拼到旧残卷。业务的 resume 只恢复序列任务。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python tools/model_install.py</code></pre>
+<h3 id="s1-8">不取真实权重，观察一次断流</h3>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python -m pytest -p no:cacheprovider -q \
   tests/test_installer.py::test_loopback_resume \
   tests/test_installer.py::test_fix3_full_source_selective_copy \
-  tests/test_installer.py::test_fix4_cleanup_is_read_only</code></pre><p>预期 4 项通过，第二个测试有两个参数场景。用例只在临时目录和本机回环服务上构造小文件。第一项故意让第 22 卷断在中间，先看到 partial，随后只续取末卷的剩余字节，第三次复用的网络字节为 0。第二项比较目标齐全和只缺一件。第三项模拟登记成功后标记未清，检查必须保持磁盘原样。可按 <a href="#doc3" class="">模块调试</a> 在函数体内观察。</p><p>登记成功时终端显示 <code>success .install/receipts/&lt;install_id&gt;.json</code>，尖括号处是本次独立编号。打开这份技术回执，先找 <code>status</code> 和 <code>activated</code>，再看三来源的 <code>access</code>、实际字节数和 14 条 <code>items</code>。顺序为工程阈值、7 件 NTv3、4 件源码和 2 件 RF。业务 <code>run.json</code> 另记序列处理。回执含本机位置，请留在本机。</p><p>安装退出 1 时查看终端和可写入的失败记录。目标损坏时保留原件并改用新的干净版本目录。最后登记失败时，已有合格登记仍可用，新候选不能启用。修复原因后重跑原命令，只有恢复依据相符才会写入 <code>resumed_from</code>。详见 <a href="#doc2" class="">数据字典</a>。</p><h2 id="s1-9">第 2 课　读文件，区分格式损坏和可保留异常</h2><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step read \
+  tests/test_installer.py::test_fix4_cleanup_is_read_only</code></pre>
+<p>预期 4 项通过，第二个测试有两个参数场景。用例只在临时目录和本机回环服务上构造小文件。第一项故意让第 22 卷断在中间，先看到 partial，随后只续取末卷的剩余字节，第三次复用的网络字节为 0。第二项比较目标齐全和只缺一件。第三项模拟登记成功后标记未清，检查必须保持磁盘原样。可按 <a href="#doc3">模块调试</a> 在函数体内观察。</p>
+<p>登记成功时终端显示 <code>success .install/receipts/&lt;install_id&gt;.json</code>，尖括号处是本次独立编号。打开这份技术回执，先找 <code>status</code> 和 <code>activated</code>，再看三来源的 <code>access</code>、实际字节数和 14 条 <code>items</code>。顺序为工程阈值、7 件 NTv3、4 件源码和 2 件 RF。业务 <code>run.json</code> 另记序列处理。回执含本机位置，请留在本机。</p>
+<p>安装退出 1 时查看终端和可写入的失败记录。目标损坏时保留原件并改用新的干净版本目录。最后登记失败时，已有合格登记仍可用，新候选不能启用。修复原因后重跑原命令，只有恢复依据相符才会写入 <code>resumed_from</code>。详见 <a href="#doc2">数据字典</a>。</p>
+<h2 id="s1-9">第 2 课　读文件，区分格式损坏和可保留异常</h2>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step read \
   --input examples/Q0.fastq \
   --row-index 1
 python scripts/cli.py step read \
-  --input examples/T6.fasta</code></pre><p>第一条只看第二个原始记录。本次读到 <code>q two</code>，长度 570。终端最后一行的字段为 <code>preview=1</code>、<code>complete_check=false</code>。第二条完整读取 T6，核对 <code>records=6</code>、<code>size=24780</code>、<code>gzip=false</code>。这一步默认零产物。Q0 的质量行可以从 @ 开始，必须按累计长度识别边界。用下面的用例观察空文件与质量过短等八种拒绝场景。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -q \
-  tests/test_contract.py::test_damaged_input</code></pre><p>通过条件是八例都捕获预期原因和应用码 10，pytest 自身返回 0。局部缺标题的有效记录仍可为 ready。原始全 N 能读入，准备时标成 unscoreable。</p><h2 id="s1-10">第 3 课　先做 direct 准备</h2><p><b>未准备模型或外部配置时</b>，直接运行下面一组。准备阶段只读序列和规则，不加载模型。请勿传入空的 SETTINGS。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step prepare \
+  --input examples/T6.fasta</code></pre>
+<p>第一条只看第二个原始记录。本次读到 <code>q two</code>，长度 570。终端最后一行的字段为 <code>preview=1</code>、<code>complete_check=false</code>。第二条完整读取 T6，核对 <code>records=6</code>、<code>size=24780</code>、<code>gzip=false</code>。这一步默认零产物。Q0 的质量行可以从 @ 开始，必须按累计长度识别边界。用下面的用例观察空文件与质量过短等八种拒绝场景。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python -m pytest -q \
+  tests/test_contract.py::test_damaged_input</code></pre>
+<p>通过条件是八例都捕获预期原因和应用码 10，pytest 自身返回 0。局部缺标题的有效记录仍可为 ready。原始全 N 能读入，准备时标成 unscoreable。</p>
+<h2 id="s1-10">第 3 课　先做 direct 准备</h2>
+<p><strong>未准备模型或外部配置时</strong>，直接运行下面一组。准备阶段只读序列和规则，不加载模型。请勿传入空的 SETTINGS。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step prepare \
+  --input examples/T6.fasta \
+  --mode direct</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴刚才返回的练习 directory ' REVIEW</code></pre>
+<p><strong>已经在第 1 课选择外部配置时</strong>，改用下一组。两组只选一组，每次首次准备都会建立独立练习目录。第 5 至 9 课按默认或工程内配置写。若第 1 课选用工程外配置文件，给后续 step、run、resume 命令追加相同的 <code>--config "$SETTINGS"</code>，不要把空变量传给程序。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step prepare \
+  --input examples/T6.fasta \
+  --mode direct \
+  --config "$SETTINGS"</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴刚才返回的练习 directory ' REVIEW</code></pre>
+<p>找标准输出最后一行 JSON，粘贴其中 <code>directory</code> 的值。后续三课沿用这一个目录。返回的 <code>revision=1</code>、<code>files=2</code>、<code>flow_status=INCOMPLETE</code> 可以同时成立。核对根部 <code>run.json</code> 和 <code>details/prepared/record_map.tsv</code>。映射要有 13 列、六条数据，不能另存完整原始记录表。把第二条 A 误算进 N 会导致第三个数多一。</p>
+<h2 id="s1-11">第 4 课　用 T6-X 提前完成写表</h2>
+<p>先看 <a href="../tests/test_contract.py">测试里的 T6-X</a>，手写一行 18 键对象的预期，再看 <a href="../scripts/write_csv.py">write_csv.py</a>。模拟数据只在测试目录中产生，不占用上课的练习目录。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python -m pytest -q \
+  tests/test_contract.py::test_t6x \
+  tests/test_contract.py::test_binary64_and_empty_length</code></pre>
+<p>三例分别覆盖两种模式和数值边界。T6-X 的 6 条输入各有一行，行号 4 被刻意设为 failed，行号 5 的模拟结果是 IncC。行号 1 在 weighted 下故意让第二个单位失败，结果为 incomplete。核对表头和六行均有 38 列。近似显示为 0.3 不能代替可回读的 0.30000000000000004。真实 T6 的行号 4 正常，二者须分开看。</p>
+<h2 id="s1-12">第 5 课　重读原件，核对特征</h2>
+<p>先完成模型准备。A 是 NTv3 权重来源。打开 <a href="../config/contract.json">计算定义</a> 查看 <code>encode.source</code> 中的历史源码修订 B，再对照分发清单 <code>sources.vendor.revision</code> 中的官方获取修订 C。B、C 仅在本工程使用的四个同名原件上逐件核实了内容一致，保留 B 可追溯原计算，保留 C 能定位用户自备版本。这一核对不推及整仓和许可。编码前重新核实阈值、环境、事务、技术登记和 7+4 件材料。未具备条件时用第 10 课的测试观察分批和异常。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step encode \
+  --source "$REVIEW"</code></pre>
+<p>从准备段继承输入及模式。现在共 5 件。T6 direct 的 <code>features.npy</code> 为 3×1536，类型为 float32，<code>feature_index.tsv</code> 有三行数据，<code>features.json</code> 绑定两件实物。检查第 1 个零基特征位置应属于 E one。调用 <a href="#mode_control-L190">iter_units</a> 重读到 EOF。T6 的第 0、4、5 条（从 0 起）送入编码。A second 和 C short 被跳过，D unknown 不可评分，这三条都在中间。最后一条 F one 仍参与计算。独立运行 <code>test_reordered_windows</code> 可看到先算位置 0、3、4 再计算 1、2 的受控场景，五行输出仍按原顺序。</p>
+<p>单独看 <a href="#test_management-L339">尾部校验测试</a>。这里另造三条记录，weighted 只送出中间一条。末条 NN 全为 N，状态为 unscoreable。把它等长改成 NC 后，再取下一项时会在原始位置 2 检出内容变化。即使最后一条没有编码单位，仍须耗尽迭代器才能完成整份原件的核验。</p>
+<h2 id="s1-13">第 6 课　分清两级概率</h2>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step predict \
+  --source "$REVIEW"</code></pre>
+<p>分步练习在预测完成后共有 7 件。打开 <code>prediction.json</code>，核对示例中的 <code>row_count=3</code>、<code>gate_count=0</code>。T6 direct 的一级概率前两行均约为 0.208，末行约 0.202。二级未进入，三行的内部状态都为 Unclassified。用受控矩阵补看另外两种容易混淆的状态。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python -m pytest -q \
+  tests/test_contract.py::test_decisions_and_missing</code></pre>
+<p>过门且判定有效、21 列都没有命中是 Inc_no_call。二级没有结果且明确发生计算错误是 failed。检查失败位置、掩码和已有一级值，不能人为补零。</p>
+<h2 id="s1-14">第 7 课　恢复原序并完成整条主表</h2>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step aggregate \
+  --source "$REVIEW"
+python scripts/cli.py step write \
+  --source "$REVIEW"
+python scripts/cli.py verify \
+  --source "$REVIEW" \
+  --scope write</code></pre>
+<p>汇总后 8 件，明细一共六条 JSON 行。写出后 9 件，主表实际为 predicted 3、skipped 2、unscoreable 1。最后一次 verify 不变更练习修订号。自动运行同样的输入，比较两份主表，行序及 228 个数据格应一致。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
   --input examples/T6.fasta \
   --mode direct
-read -r -p &#x27;粘贴刚才返回的练习 directory &#x27; REVIEW</code></pre><p><b>已经在第 1 课选择外部配置时</b>，改用下一组。两组只选一组，每次首次准备都会建立独立练习目录。后续命令若使用默认配置，请省略整行配置参数及前一行末尾的续行符。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step prepare \
-  --input examples/T6.fasta \
-  --mode direct \
-  --config &quot;$SETTINGS&quot;
-read -r -p &#x27;粘贴刚才返回的练习 directory &#x27; REVIEW</code></pre><p>找标准输出最后一行 JSON，粘贴其中 <code>directory</code> 的值。后续三课沿用这一个目录。返回的 <code>revision=1</code>、<code>files=2</code>、<code>flow_status=INCOMPLETE</code> 可以同时成立。核对根部 <code>run.json</code> 和 <code>details/prepared/record_map.tsv</code>。映射要有 13 列、六条数据，不能另存完整原始记录表。把第二条 A 误算进 N 会导致第三个数多一。</p><h2 id="s1-11">第 4 课　用 T6-X 提前完成写表</h2><p>先看 <a href="../tests/test_contract.py" class="">测试里的 T6-X</a>，手写一行 18 键对象的预期，再看 <a href="../scripts/write_csv.py" class="">write_csv.py</a>。模拟数据只在测试目录中产生，不占用上课的练习目录。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -q \
-  tests/test_contract.py::test_t6x \
-  tests/test_contract.py::test_binary64_and_empty_length</code></pre><p>三例分别覆盖两种模式和数值边界。T6-X 的 6 条输入各有一行，行号 4 被刻意设为 failed，行号 5 的模拟结果是 IncC。行号 1 在 weighted 下故意让第二个单位失败，结果为 incomplete。核对表头和六行均有 38 列。近似显示为 0.3 不能代替可回读的 0.30000000000000004。真实 T6 的行号 4 正常，二者须分开看。</p><h2 id="s1-12">第 5 课　重读原件，核对特征</h2><p>先完成模型准备。A 是 NTv3 权重来源。打开 <a href="../config/contract.json" class="">计算定义</a> 查看 <code>encode.source</code> 中的历史源码修订 B，再对照分发清单 <code>sources.vendor.revision</code> 中的官方获取修订 C。B、C 仅在本工程使用的四个同名原件上逐件核实了内容一致，保留 B 可追溯原计算，保留 C 能定位用户自备版本。这一核对不推及整仓和许可。编码前重新核实阈值、环境、事务、技术登记和 7+4 件材料。未具备条件时用第 10 课的测试观察分批和异常。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step encode \
-  --source &quot;$REVIEW&quot; \
-  --config &quot;$SETTINGS&quot;</code></pre><p>从准备段继承输入及模式。现在共 5 件。T6 direct 的 <code>features.npy</code> 为 3×1536，类型为 float32，<code>feature_index.tsv</code> 有三行数据，<code>features.json</code> 绑定两件实物。检查第 1 个零基特征位置应属于 E one。调用 <a href="#mode_control-L190" class="">iter_units</a> 重读到 EOF。T6 的第 0、4、5 条（从 0 起）送入编码。A second 和 C short 被跳过，D unknown 不可评分，这三条都在中间。最后一条 F one 仍参与计算。独立运行 <code>test_reordered_windows</code> 可看到先算位置 0、3、4 再计算 1、2 的受控场景，五行输出仍按原顺序。</p><p>单独看 <a href="#test_management-L339" class="">尾部校验测试</a>。这里另造三条记录，weighted 只送出中间一条。末条 NN 全为 N，状态为 unscoreable。把它等长改成 NC 后，再取下一项时会在原始位置 2 检出内容变化。即使最后一条没有编码单位，仍须耗尽迭代器才能完成整份原件的核验。</p><h2 id="s1-13">第 6 课　分清两级概率</h2><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step predict \
-  --source &quot;$REVIEW&quot; \
-  --config &quot;$SETTINGS&quot;</code></pre><p>原教学验收在预测完成后共有 7 件。打开 <code>prediction.json</code>，核对示例中的 <code>row_count=3</code>、<code>gate_count=0</code>。T6 direct 的一级概率前两行均约为 0.208，末行约 0.202。二级未进入，三行的内部状态都为 Unclassified。用受控矩阵补看另外两种容易混淆的状态。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -q \
-  tests/test_contract.py::test_decisions_and_missing</code></pre><p>过门且判定有效、21 列都没有命中是 Inc_no_call。二级没有结果且明确发生计算错误是 failed。检查失败位置、掩码和已有一级值，不能人为补零。</p><h2 id="s1-14">第 7 课　恢复原序并完成整条主表</h2><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step aggregate \
-  --source &quot;$REVIEW&quot; \
-  --config &quot;$SETTINGS&quot;
-python scripts/cli.py step write \
-  --source &quot;$REVIEW&quot; \
-  --config &quot;$SETTINGS&quot;
-python scripts/cli.py verify \
-  --source &quot;$REVIEW&quot; \
-  --scope write</code></pre><p>汇总后 8 件，明细一共六条 JSON 行。写出后 9 件，主表实际为 predicted 3、skipped 2、unscoreable 1。最后一次 verify 不变更练习修订号。自动运行同样的输入，比较两份主表，行序及 228 个数据格应一致。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py run \
-  --input examples/T6.fasta \
-  --mode direct \
-  --config &quot;$SETTINGS&quot;
 python scripts/cli.py run \
   --input examples/Z.fasta \
-  --mode weighted</code></pre><p>Z 可以在未配置模型的干净工程上单独运行。两条都没有可计算单位，仍有 <code>record_count=2</code>、<code>unit_count=0</code>、<code>files=3</code>。正式结果只有映射、回执、CSV。分步练习从 prepare 直接到 aggregate 和 write，得到 2、3、4 件。单独要求模型步骤会返回 12。</p><h2 id="s1-15">第 8 课　换成 weighted，逐行核第二条 A</h2><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py run \
+  --mode weighted</code></pre>
+<p>Z 可以在未配置模型的干净工程上单独运行。两条都没有可计算单位，仍有 <code>record_count=2</code>、<code>unit_count=0</code>、<code>files=3</code>。正式结果只有映射、回执、CSV。分步练习从 prepare 直接到 aggregate 和 write，得到 2、3、4 件。单独要求模型步骤会返回 12。</p>
+<h2 id="s1-15">第 8 课　换成 weighted，逐行核第二条 A</h2>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
   --input examples/T6.fasta \
-  --mode weighted \
-  --config &quot;$SETTINGS&quot;
-read -r -p &#x27;粘贴 weighted 正式结果 directory &#x27; RESULT
-python scripts/cli.py verify \
-  --source &quot;$RESULT&quot; \
-  --input examples/T6.fasta</code></pre><p>原教学验收的关键字段如下，省略了机器相关的路径、时间和随机编号。</p><pre><code>record_count = 6    map_count = 7    unit_count = 5    files = 8
+  --mode weighted</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴 weighted 正式结果 directory ' RESULT</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py verify \
+  --source "$RESULT" \
+  --input examples/T6.fasta</code></pre>
+<p>本版 T6 的关键字段如下，省略了机器相关的路径、时间和随机编号。按 <a href="#doc0">README 第 4 节</a> 分别与 <a href="../examples/expected/direct/sequence_results.csv">direct 参考表</a> 和 <a href="../examples/expected/weighted/sequence_results.csv">weighted 参考表</a> 比对。切换到自己的文件后，改按第 5 至 7 节检查并追溯本次结果。</p>
+<pre><code class="language-text">record_count = 6    map_count = 7    unit_count = 5    files = 8
 predicted = 4       skipped = 1      unscoreable = 1
-failed = 0          incomplete = 0   flow_status = COMPLETE</code></pre><p>第二条 A 占映射的两个位置，回到主表只占一行。按 <a href="#doc2" class="">数据字典</a> 复算其 0.18900000303983688。要做分步对照，另建一份 weighted 练习，用新目录代替第 3 课的 REVIEW，再依次执行第 5 至 7 课的模型与写表步骤。只为检查片段时才在加权准备加 <code>--export fragments</code>。不要用旧的 direct 目录切换模式。</p><h2 id="s1-16">第 9 课　保护工作进度</h2><p>整次重算汇总从 RESULT 新建一份正式结果，并明确保留逐条明细。下一次只写表就有了可信输入。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py run \
-  --source &quot;$RESULT&quot; \
+failed = 0          incomplete = 0   flow_status = COMPLETE</code></pre>
+<p>第二条 A 占映射的两个位置，回到主表只占一行。按 <a href="#doc2">数据字典</a> 复算其 0.18900000303983688。要做分步对照，另建一份 weighted 练习，用新目录代替第 3 课的 REVIEW，再依次执行第 5 至 7 课的模型与写表步骤。只为检查片段时才在加权准备加 <code>--export fragments</code>。不要用旧的 direct 目录切换模式。</p>
+<h2 id="s1-16">第 9 课　保护工作进度</h2>
+<p>整次重算汇总从 RESULT 新建一份正式结果，并明确保留逐条明细。下一次只写表就有了可信输入。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
+  --source "$RESULT" \
   --from-stage aggregate \
-  --export record-results \
-  --config &quot;$SETTINGS&quot;
-read -r -p &#x27;粘贴含明细的新正式 directory &#x27; DETAIL
-python scripts/cli.py run \
-  --source &quot;$DETAIL&quot; \
-  --from-stage write \
-  --config &quot;$SETTINGS&quot;</code></pre><p>第一份 9 件，第二份 8 件。只写表不会附送来源 JSONL，也不允许要求导出它。原目录保持只读。另对自己第 7 课的完整练习试一次重写，先确认 REVIEW 确实是用于练习的 review 子目录。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python scripts/cli.py step write \
-  --source &quot;$REVIEW&quot; \
-  --replace</code></pre><p>合法替换无需再次询问，仍有九件，明细不改。若改为重做汇总，旧 CSV 失效，成功后只剩八件，需主动再执行 write。提交失败保留可信旧组，看到异常事务标记时停止使用该目录并保留现场。正式目录不允许覆盖。</p><p>仅在真的有中断工作区时执行下面两行。不要用正式发布目录练习恢复。准备身份可信后才可接续，完整阶段按原条件复用。若明确迁移输入，可补充同字节的 <code>--input</code>，指定错址不会退回原地址。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>read -r -p &#x27;粘贴中断任务 .work 下的完整目录 &#x27; WORK
-python scripts/cli.py resume \
-  --source &quot;$WORK&quot; \
-  --config &quot;$SETTINGS&quot;</code></pre><p>原业务验收中只写表复算的八组中断练习中，写表前中断的四组恢复时各写一次，写完待发布的四组不重写。八次均沿用原编号。不方便制造中断时，在下面第 10 课的测试中看 <code>test_write_only_restart</code> 和 <code>test_restart_evidence</code>，保留真实资料不动。</p><h2 id="s1-17">第 10 课　独立检查，留下自己的一页记录</h2><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -p no:cacheprovider -q tests</code></pre><p>本版共有 596 项，含原有业务 331 项、安装器 170 项、传输 38 项和分发与登记 v2 专项 57 项。按函数定位可先读 <a href="#doc3" class="">测试导读</a>。小型受控测试可以稳定复现损坏、中断和登记失败。另跑真实样本时写下环境、输入摘要、参数、实际终端退出、run_id、三种行数、过门数和主表摘要。只有退出为 0、流程为 COMPLETE、行数符合输入且复查通过，才把一次正式运行列为技术通过。</p><div class="tbl"><table><tr><th>本人练习，留空自填</th><th>观察值</th><th>证据位置</th></tr><tr><td>☐ 手工推导 direct 与 weighted 的 R/M/N</td><td></td><td></td></tr><tr><td>☐ 核对第二条 A、全 N、短记录和重复内容</td><td></td><td></td></tr><tr><td>☐ 比较同模式两份主表，检查空字段与 NA</td><td></td><td></td></tr><tr><td>☐ 在临时材料上说明失效、缺证、未生成的区别</td><td></td><td></td></tr><tr><td>☐ 看懂一次失败如何从入口码追到实际文件</td><td></td><td></td></tr></table></div><p>历史业务验收用的正式 D0 取自核准参考包，含 889、901 bp 两条。公开 <a href="../examples/D0.fasta" class="">D0.fasta</a> 是不同的合成练习，不能拿它的结果代替正式 D0 对照。W0 用来查重复与跳过，W-ref 用于相同语义比较。以技术一致性报告界定本次范围。</p></section><section id="doc2"><h1 id="s2-0">追踪一条记录，核对每个交接文件</h1><h2 id="s2-1">进入模型计算以前，先认三份清单</h2><p>先按相对路径找文件，再核对计算依据与取得方式。同名字段在不同文件中可能有不同含义。</p><div class="tbl"><table><tr><th>文件</th><th>回答的问题</th><th>对照方法</th></tr><tr><td><a href="../config/assets.json" class="">assets.json</a></td><td>最终要哪些文件</td><td><code>schema</code> 为整数 1。按 <code>files[].path</code> 找到 13 件外部材料与 1 件工程阈值，逐件核对正整数 <code>size_bytes</code> 与 64 位小写十六进制字符串 <code>sha256</code></td></tr><tr><td><a href="../config/contract.json" class="">contract.json</a></td><td>采用哪套计算</td><td><code>schema_version</code> 为字符串 <code>&quot;1&quot;</code>。沿 <code>encode.checkpoint</code> 和 <code>encode.source</code> 分别追踪 A 和 B。阶段定义、标签次序和门控仍按此文件解释</td></tr><tr><td><a href="../config/model_delivery.json" class="">model_delivery.json</a></td><td>来源在哪里，文件如何取得和组装</td><td>顶层恰好四键。整数 <code>schema=2</code>、两个原文件摘要字符串 <code>assets_sha256</code> 与 <code>contract_sha256</code>、按来源命名的对象 <code>sources</code></td></tr></table></div><p><a href="../scripts/common.py" class="">common.py</a> 的 <code>delivery()</code> 先按原始字节核验分发清单，再核对资产表和计算定义。它按路径查找资产，在内存中展开 <code>files</code>、<code>model_version</code> 和 <code>software_compat</code>。不要把这些运行时字段写回分发清单，也不要按两个文件中条目的排列位置配对。外部材料共 27,355,546,503 字节，另有随工程提供的 458 字节阈值。</p><h3 id="s2-2">三个修订与三个来源</h3><div class="tbl"><table><tr><th>修订</th><th>固定身份</th><th>含义</th></tr><tr><td>A</td><td><code>5e6050bed864a5a8fb32481096bf555495316b31</code></td><td><code>InstaDeepAI/NTv3_650M_pre</code> 的权重与配套文件</td></tr><tr><td>B</td><td><code>0ecff3637f0d3ba5b686d1095083218157c2ca34</code></td><td><code>InstaDeepAI/ntv3_base_model</code> 的历史计算源码修订，见 <code>contract.json</code></td></tr><tr><td>C</td><td><code>27682ed2f537a4c4fcc356b6b8201e7dfceca602</code></td><td>同一源码仓库中用户取得四份原件所用的修订，见 <code>sources.vendor.revision</code></td></tr></table></div><p>例如，C 仓库根下的 <code>modeling_ntv3_pretrained.py</code> 对应资产路径 <code>vendor/ntv3/modeling_ntv3_pretrained.py</code>。连同 <code>__init__.py</code>、<code>configuration_ntv3_pretrained.py</code>、<code>tokenization_ntv3.py</code>，四件均原名原字节使用。B 和 C 之间已逐件核对 Git 对象、长度及 SHA-256。相同结论只覆盖这四件，不扩展到整个仓库或两次修订的许可范围。</p><p><code>sources</code> 只有下列三个键。各值均为对象，<code>kind</code>、<code>repository</code>、<code>access</code>、<code>acquisition</code>、<code>license_ref</code> 为字符串。Hugging Face 另有固定修订字符串 <code>revision</code>，GitHub 使用发行标签字符串 <code>tag</code> 且另含 <code>multipart</code> 对象。按 <code>license_ref</code> 定位相应文本。</p><div class="tbl"><table><tr><th>来源键和平台</th><th>上游访问条件 <code>access</code></th><th>取得途径 <code>acquisition</code></th><th>本版安装器的实际行为</th></tr><tr><td><code>ntv3</code> · <code>huggingface</code></td><td><code>gated</code></td><td><code>official_download</code></td><td>A 的 7 件由有权访问的用户从官方自备。本版未开放自动下载，缺件时提示补齐</td></tr><tr><td><code>vendor</code> · <code>huggingface</code></td><td><code>gated</code></td><td><code>user_provided</code></td><td>C 的 4 件由用户自备。任何模式都不自动联网探测或获取这些源码</td></tr><tr><td><code>rf</code> · <code>github</code></td><td><code>public</code></td><td><code>official_download</code></td><td>仅默认在线策略可按缺件从 <code>chrisjack007/IncFinder_showcase</code> 的 <code>v0.5.0rc2</code> 取得 RF 附件</td></tr></table></div><p>回执中的 14 项按固定顺序报告。下标 0 为工程阈值，1–7 为 NTv3，8–11 为配套源码，12–13 为两阶段 RF。文件在磁盘上按 <code>nt_dir</code>、<code>vendor_dir</code>、<code>rf_dir</code> 定位。没有设置三键时分别用 <code>models/ntv3</code>、<code>vendor/ntv3</code>、<code>models/rf</code>。自定义时要同时给出三键，相对值以工程根为基准。命令行配置文件和离线来源目录的相对路径以命令启动目录为基准。</p><h3 id="s2-3">从 23 个 RF 附件还原 2 个目标</h3><p><code>stage1.joblib</code> 作为整件核验。<code>sources.rf.multipart.file</code> 指定 <code>stage2.joblib</code>，<code>part_bytes</code> 为整数 1,073,741,824。<code>sha256</code> 是按卷序排列的 22 个摘要字符串，数组下标 0 对应 <code>stage2.joblib.part-001</code>，下标 21 对应末卷 <code>.part-022</code>。前 21 卷各等于常规卷长，末卷为 316,253,721 字节。合计为 22,864,832,025 字节。</p><p>读 <a href="../tools/model_install.py" class="">安装工具</a> 的 <code>download()</code> 和 <code>combine()</code>。先逐卷核验，按序拼接后再查资产表中的整件长度与摘要。即使 22 卷各自正确，整件校验失败也不能启用。离线来源应提供两份最终权重。测试用的短字节串和回环服务只演示这条路径，不提供真实模型。</p><h2 id="s2-4">安装回执与业务回执</h2><p>安装器按尝试编号保存 <code>.install/receipts/&lt;install_id&gt;.json</code>。技术回执的 <code>schema=2</code> 由 <code>RECEIPT_SCHEMA</code> 独立定义，和分发清单的格式号分别校验。旧格式回执不能证明本版已登记。业务 <code>run.json</code> 用 <code>run_id</code> 跟踪一次序列任务。准备、特征、预测和主表中的行号不写入安装回执。</p><h3 id="s2-5">读一张技术回执</h3><div class="tbl"><table><tr><th>字段</th><th>类型及读法</th><th>交叉检查</th></tr><tr><td><code>install_id</code>、<code>started_at</code>、<code>ended_at</code></td><td>UUID 字符串、两个 UTC 时间字符串</td><td>结束不得早于开始。重试产生新编号，有相同请求的中断或失败依据时才记录字符串 <code>resumed_from</code></td></tr><tr><td><code>config_source</code>、<code>config_file</code>、<code>config_sha256</code></td><td>选择标志、配置路径、原文件摘要</td><td>优先 <code>explicit</code>，其次 <code>local</code>，再用 <code>defaults</code>。整份选择，坏配置不回退。默认配置的路径和摘要为 <code>null</code></td></tr><tr><td><code>offline_state</code>、<code>transport</code>、<code>source_dir</code></td><td>两个策略字符串和可空的来源路径</td><td><code>absent</code> 对应 <code>online</code>，<code>bare</code> 对应 <code>existing</code>，<code>directory</code> 对应 <code>offline</code>。仅第三种记录来源绝对路径，已解析的路径在后续配置失败时仍保留</td></tr><tr><td><code>location</code>、<code>deployment</code>、<code>layout_id</code></td><td>三个目标路径的对象、<code>project</code> 或 <code>external</code>、布局摘要</td><td>布局摘要关联本机、用户、工程、分发定义和目标。更换用户、机器或工程后须独立核验登记</td></tr><tr><td><code>request_sha256</code></td><td>成功登记需要的摘要字符串</td><td>绑定布局、配置选择和摘要、离线来源、传输策略、分发定义</td></tr><tr><td><code>software_version</code>、<code>model_version</code>、<code>compatibility</code></td><td>两个版本字符串和兼容性对象</td><td>核对发行版、契约格式、阶段版本、实际依赖版本 <code>runtime</code> 和不匹配项数组 <code>mismatched</code>。成功时数组为空</td></tr><tr><td><code>delivery_sha256</code>、<code>assets_sha256</code>、<code>contract_sha256</code></td><td>三个 SHA-256 字符串</td><td>分别指向分发清单、资产表和计算定义的原始字节</td></tr><tr><td><code>licence.sources</code></td><td><code>licence</code> 与其下的 <code>sources</code> 都是对象</td><td>成功时保留清单的三个来源及许可引用。技术登记不判定个人资格</td></tr><tr><td><code>access</code></td><td>按来源记录本次实际在线访问的对象</td><td>值为 <code>not_attempted</code>、<code>failed</code> 或 <code>success</code>。本版前两类始终未尝试。RF 的网络访问结果和文件校验结果分别看</td></tr><tr><td><code>items</code>、<code>space</code></td><td>资产项数组、按设备分组的空间对象</td><td>成功时 14 项，逐件比 <code>actual_bytes</code>、<code>actual_sha256</code> 与预期。空间核对 <code>required_bytes</code> 和 <code>available_bytes</code></td></tr><tr><td><code>network_bytes</code>、<code>copied_bytes</code></td><td>非负整数字节数</td><td>前者统计实际网络传输，后者统计离线导入复制。在线策略复用齐备目标时二者都可为 0。离线绝不回退联网</td></tr><tr><td><code>phase</code>、<code>status</code>、<code>activated</code></td><td>阶段名、结果字符串、布尔值</td><td>成功需同时为 <code>receipt</code>、<code>success</code>、<code>true</code> 且通过回执结构和内容核验。失败或部分完成时查 <code>error</code> 与 <code>recovery</code></td></tr></table></div><p><code>items[].path</code> 是资产表相对路径，<code>source_id</code> 由路径推导，阈值为 <code>project</code>。观察 <code>action</code> 可区分 <code>skipped</code>、<code>reused</code>、<code>imported</code>、<code>downloaded</code>、<code>merged</code>。再看 <code>status</code> 是否从 <code>unchecked</code> 变为 <code>verified</code>，缺件与不符分别记作 <code>missing</code>、<code>invalid</code>。在线拼接时末项另记 <code>parts</code> 数组，其中 <code>ordinal</code> 是从 1 开始的整数卷号，<code>received_bytes</code> 可能小于整卷长度。已缓存字节不能重复计算为本次网络传输。</p><p>同一用户可在两版配置中指向同一套私有材料。两个工程各自保存、校验本工程的记录，不相互继承登记。不同用户应隔离各自工程、配置、模型和记录。回执可能含本机绝对路径，仅在本地保留。软件不要求填写账号、机构、访问令牌或许可确认。使用前查阅 <a href="../THIRD_PARTY.md" class="">第三方说明</a>，自行核实适用条件。向他人转交、建立镜像或提供离线整包需另核相应权限。</p><h3 id="s2-6">只读检查怎样判定就绪</h3><p><code>--check</code> 不联网、不交互、不写目录或回执、不清理标记、不加载或启用模型。先看来源途径与 <code>access=not_attempted</code>，再看四项诊断。下表假设依赖兼容、目录安全、没有未完成的事务。</p><div class="tbl"><table><tr><th>现场</th><th>integrity</th><th>compatibility</th><th>registration</th><th>readiness</th><th>退出码</th></tr><tr><td>文件完整，尚未登记</td><td>complete</td><td>compatible</td><td>unregistered</td><td>not_ready</td><td>1</td></tr><tr><td>原地核验登记成功后再次检查</td><td>complete</td><td>compatible</td><td>registered</td><td>ready</td><td>0</td></tr><tr><td>同一位置仅有旧格式回执</td><td>complete</td><td>compatible</td><td>unregistered</td><td>not_ready</td><td>1</td></tr><tr><td>有符合结构的登记，之后一件内容损坏</td><td>incomplete</td><td>compatible</td><td>registered</td><td>not_ready</td><td>1</td></tr></table></div><p>例如，第一行可在核实自备来源后显式使用裸 <code>--offline</code> 原地登记，再核对第二行。依赖不符时看 <code>incompatible</code> 及不匹配项。尚未核到的维度可能是 <code>unknown</code>。未就绪或检查出错退出 1，参数冲突等用法错误退出 2。<code>--offline</code> 的两种形式都与 <code>--check</code> 互斥。帮助与参数错误均不产生安装回执。</p><h3 id="s2-7">定位失败与中断</h3><p><b>来源缺失。</b> 假设工程定义、依赖和目标路径正常，在空目标指定不存在的异址来源 <code>--offline unavailable</code>。回执应显示 <code>phase=preflight</code>、<code>status=failed</code>、<code>activated=false</code>，<code>source_dir</code> 末段为 <code>unavailable</code>，两个传输计数均为 0。异址导入先完整核对来源三个目录、13 件文件，即使目标已齐也要核源。只按需复制缺件，目标已有异物时停止。同址则直接核对目标，不回拷。</p><p><b>传输中断。</b> 在 <code>setup</code> 或 <code>preflight</code> 失败时记录 <code>failed</code>，在 <code>acquire</code> 或 <code>activate</code> 中断且能写出失败回执时记录 <code>partial</code>。先看 <code>error.phase</code>、<code>reason</code> 和出错路径，再看 <code>recovery</code> 中已验证路径及下一步。修复后原样重跑原命令。<a href="../tools/transfer.py" class="">传输模块</a> 复核缓存前缀、对象身份、偏移及强 ETag，响应区间与原件匹配才继续接收。</p><p><b>提交中断。</b> <code>.incfinder-pending</code> 是事务标记，包含 <code>install_id</code> 和请求摘要 <code>key</code>。新文件尚未完成登记时，其他成功回执不能替代这次提交。若匹配的成功回执已持久保存，仅清理标记失败，纯检查可以识别这次提交但不改现场。保存回执失败时可能只有终端错误。保留旧合格版本，未启用的新材料留待恢复。业务加载前还要检查当前定义、登记与本阶段文件。编码核 7+4 件，预测核 2 份权重与阈值。无模型练习无需为此加载模型。</p><h2 id="s2-8">第二条 A 从输入到输出</h2><p>下列读数取自增加安装工具前的教学版 T6 运行。这些读数用于解释行号和坐标，本版真实首装与预测仍需另行验证。对照时先确认 <code>run.json</code> 的模式和原件 SHA-256，再看相对路径。原位置 <code>row_index=1</code> 对应第二条记录，完整标题为 A second，长 20000 bp。表中的坐标从 1 开始，两端都包含。矩阵位置从 0 开始。</p><div class="tbl"><table><tr><th>模式</th><th>计划行中的单位</th><th>闭区间</th><th>权重</th><th>feature_index</th><th>stage1</th><th>gate</th></tr><tr><td>direct</td><td>无，超过整条上限</td><td>空</td><td>空</td><td>无</td><td>无</td><td>无</td></tr><tr><td>weighted</td><td>R000001_S001</td><td>1 至 10000</td><td>0.5</td><td>1</td><td>0.20000000298023224</td><td>0</td></tr><tr><td>weighted</td><td>R000001_S002</td><td>10001 至 20000</td><td>0.5</td><td>2</td><td>0.17800000309944153</td><td>0</td></tr></table></div><p>取 weighted 的第一个单位，<code>features.npy[1, :4]</code> 实测为 <code>[-0.3132472038269043, -0.3228995203971863, -0.2296326756477356, -0.35339614748954773]</code>。这是向量开头四个分量，不能拿来当四个标签的概率。两片段正好等长，一级加权和为 <code>0.5 × 0.20000000298023224 + 0.5 × 0.17800000309944153 = 0.18900000303983688</code>。全长没有过门，已过门长度占比为 0，正式文本 Inc Unclassified，计数 0。两列辅助列表均为已知空。对应 direct 行仍有原始标题和长度，原因为 above_maximum_length，正式三项均为 NA。</p><h2 id="s2-9">同一原始位置在两种模式下对应哪些特征行</h2><p>在 <code>record_map.tsv</code> 按 <code>row_index</code> 找该条记录的计划行，再用 <code>unit_id</code> 连接 <code>feature_index.tsv</code>。下表列出 T6 各记录对应的全局 <code>feature_index</code>，两种编号都从 0 开始。无表示没有特征行，原记录仍占主表一行。</p><div class="tbl"><table><tr><th>row_index</th><th>原始标题</th><th>direct 状态</th><th>direct 特征行</th><th>weighted 状态</th><th>weighted 特征行</th></tr><tr><td>0</td><td>A first</td><td>ready</td><td>[0]</td><td>ready</td><td>[0]</td></tr><tr><td>1</td><td>A second</td><td>skipped</td><td>无</td><td>ready</td><td>[1, 2]</td></tr><tr><td>2</td><td>C short</td><td>skipped</td><td>无</td><td>skipped</td><td>无</td></tr><tr><td>3</td><td>D unknown</td><td>unscoreable</td><td>无</td><td>unscoreable</td><td>无</td></tr><tr><td>4</td><td>E one</td><td>ready</td><td>[1]</td><td>ready</td><td>[3]</td></tr><tr><td>5</td><td>F one</td><td>ready</td><td>[2]</td><td>ready</td><td>[4]</td></tr></table></div><p>以 E one 为例。它在原件中的 <code>row_index</code> 始终为 4。在 direct 的完整特征矩阵和概率数组里查第 1 行，在 weighted 中查第 3 行。看 <a href="#predict_rf-L171" class="">预测回填</a> 中的 <code>ids</code> 时，按当前模式选用特征行号。相同的原始 ID 不能代替 <code>unit_id</code> 做这次连接。</p><h2 id="s2-10">文件与对象</h2><div class="tbl"><table><tr><th>位置</th><th>生产者与消费者</th><th>现场检查</th></tr><tr><td>run.json</td><td>控制层按提交更新，恢复、复算、核验读取</td><td>核阶段状态、定义、计划、修订、来源与实物清单</td></tr><tr><td>details/prepared/record_map.tsv</td><td>prepare 写，重读、连接和汇总读</td><td>M 行，原序和坐标明确</td></tr><tr><td>details/features/features.npy</td><td>encode 写，predict 只读映射</td><td>N×1536，float32，全部有限</td></tr><tr><td>details/features/feature_index.tsv</td><td>encode 写，predict 与 aggregate 读</td><td>N 行，零基顺序，单位名、长度和摘要相符</td></tr><tr><td>details/features/features.json</td><td>encode 写，预测与复查核对</td><td>看 shape、dtype、实际设备、批量与两个配套摘要</td></tr><tr><td>details/prediction/probabilities.npz</td><td>predict 写，aggregate 和核验读</td><td>未压缩容器，七个成员按原特征位置对齐</td></tr><tr><td>details/prediction/prediction.json</td><td>predict 写，汇总与核验读取</td><td>类别、阈值、行数、过门数、实际块大小及失败归属</td></tr><tr><td>sequence_results.csv</td><td>write 写，独立回读</td><td>R 行，UTF-8 BOM，逗号分隔，38 列</td></tr><tr><td>record_results.jsonl</td><td>练习汇总必存，正式按需</td><td>R 行，每行一个 18 键对象，写表前核完整字节及原序</td></tr><tr><td>fragments.fasta</td><td>weighted 且明确选择才导出</td><td>供人查看，不参与后续编码</td></tr></table></div><p>准备信息位于回执的 prepare 段，含 schema_version、run_id、length_mode、input_path、input_sha256、map_sha256、prepare_rules_sha256。另用 prepare_sha256 绑定这七项。input_path 用于定位，内容身份用原文件字节，包括压缩头。显式定位错误不回退。常规路径将第一次摘要与解析合并，将第二次比对与编码合并。只有第二遍耗尽、映射和原文件身份都相符，才接受本次编码。</p><h2 id="s2-11">三种行数与两张 TSV</h2><div class="tbl"><table><tr><th>位置</th><th>映射列</th><th>含义</th></tr><tr><td>1–5</td><td>row_index、record_id、header、length_bp、sequence_sha256</td><td>原始记录的零基位置、首词、完整标题、序列长度、规范文本摘要。不可解码时保留原始片段字节摘要</td></tr><tr><td>6–9</td><td>unit_id、segment_index、start_bp、stop_bp</td><td>原序加 1 起算的单位次序，边界为闭区间。位置 1 的第二片为 R000001_S002</td></tr><tr><td>10–11</td><td>weight、unit_sha256</td><td>加权时按片段长度除以原长。整条权重为空。未规划时单位段都留空</td></tr><tr><td>12–13</td><td>plan_status、reason</td><td>ready、skipped、unscoreable 及单一主要原因</td></tr></table></div><p>同一条原始记录至少留一行。只有 ready 进入索引，四列依次是 feature_index、unit_id、unit_length_bp、unit_sha256。在加权 T6 中，五行依次关联 <code>R000000_S001 / R000001_S001 / R000001_S002 / R000004_S001 / R000005_S001</code>，长度依次为 1000、10000、10000、1000、1500。最后一条的原始位置是 5，特征行是 4。去掉任何一列身份依据，都会让错位或原件变化更难定位。</p><p>文件边界错误优先整次停止，例如空文件、缺首标题、压缩损坏、FASTQ 缺加号行或质量长度不符。质量字符范围和加号行的 ID 不做额外限制。边界可靠时按空记录、非法字符、全 N、长度限制、可处理的顺序决定计划。缺标题可以只提示。整条全 N 为 all_n_sequence，长记录内的全 N 片段为 all_n_fragment。后者保留位置，不独立计算。</p><h2 id="s2-12">七个数组</h2><p>以下 N 是可计算单位数。只有失败有可靠依据才可保留相应缺值，不允许为配齐形状随意补零。</p><div class="tbl"><table><tr><th>键</th><th>类型及形状</th><th>用途</th></tr><tr><td>stage1</td><td>float32 [N]</td><td>一级正类概率，一级失败为 NaN</td></tr><tr><td>stage2</td><td>float32 [N,21]</td><td>二级逐列概率。正常未过门和出错行均为 NaN，须结合门控与失败清单</td></tr><tr><td>gate</td><td>float32 [N]</td><td>一级达到 0.5 记 1，正常拒绝为 0，一级未知为 NaN</td></tr><tr><td>labels</td><td>float32 [N,21]</td><td>有效判定为 0 或 1，正常未过门为全零，失败为 NaN</td></tr><tr><td>internal_status</td><td>Unicode U12 [N]</td><td>Unclassified、Inc_no_call、Inc_called、failed</td></tr><tr><td>external_classified</td><td>float32 [N]</td><td>有正式单位命中记 1，无命中 0，失败为 NaN</td></tr><tr><td>external_unclassified</td><td>float32 [N]</td><td>上一项的补数，失败仍为 NaN</td></tr></table></div><p>按下表检查门控。只在确认过门且二级有效时逐列比较，等于阈值算命中。二级失败时一级的有效值及门控仍保留在数组中。若第一阶段有效拒绝，那一行已得到完整判断。</p><div class="tbl"><table><tr><th>条件</th><th>单位内部状态</th><th>记录层结果</th></tr><tr><td>正常拒绝</td><td>Unclassified</td><td>整条 predicted，0，Inc Unclassified，0</td></tr><tr><td>过门且正常无命中</td><td>Inc_no_call</td><td>整条 predicted，1，Inc Unclassified，0</td></tr><tr><td>过门且有命中</td><td>Inc_called</td><td>整条 predicted，1，有序标签，真实数量</td></tr><tr><td>有证据的计算错误</td><td>failed</td><td>核对失败清单，再按记录其余单位决定是否不完整</td></tr></table></div><p><b>纸算练习</b>。阈值只为说明运算，不能替代工程配置。两片等长，一级值取 0.6、0.1，平均 0.35，前一片的局部标签可以留下候选。改为 0.6、0.8 后平均约 0.7，若某列局部分数为 1、0，全长分数为 0.5，在练习阈值 0.8 下仍是候选。只有完整记录才这样计算。出现一个明确故障和一片全 N 时，主因优先 calculation_failed，其次 all_n_fragment，再次 missing_header。有效片段只能提供辅助证据，不能缩小分母重新判全长。用 test_partial_and_candidates 复核这些受控场景。</p><h2 id="s2-13">18 个逻辑字段展开为 38 列</h2><p>内部表示按下表前 12 列，加一个 weighted_scores，再接最后 5 列，共 18 键。weighted_scores 是 21 个数或 null，写表后固定占 21 列。direct 全部为 NA。weighted 仅在成功完成且全长过门时填数。按类别 j，完整记录的得分为各片段权重乘以该列二级概率之和，正常未过门的片段贡献 0。阈值来自 <a href="../config/thresholds.tsv" class="">正式表</a>。各类别独立判断，不能取最大一列代替。</p><div class="tbl"><table><tr><th>列</th><th>名称</th><th>还原的类型</th><th>含义</th></tr><tr><td>1</td><td>row_index</td><td>int</td><td>原文件零基位置，回填用的唯一记录键</td></tr><tr><td>2</td><td>record_id</td><td>str</td><td>标题首词，可重复，可为空，原文 NA 仍是文本</td></tr><tr><td>3</td><td>length_mode</td><td>枚举</td><td>direct 或 weighted，决定后面片段列是否适用</td></tr><tr><td>4</td><td>header</td><td>str</td><td>去除格式标记后的完整标题，保留空格与标点</td></tr><tr><td>5</td><td>length_bp</td><td>int 或 NA</td><td>已知空记录为 0，确实无法解码且可跳过的记录才允许未知</td></tr><tr><td>6</td><td>status</td><td>枚举</td><td>记录级处理结果，见下表</td></tr><tr><td>7</td><td>fragment_count</td><td>int 或 NA</td><td>加权时有单位名的映射行数，全记录占位时为 0</td></tr><tr><td>8</td><td>scored_length_ratio</td><td>float 或 NA</td><td>在完整 weighted 中，通过第一阶段的片段长度占全长的比例</td></tr><tr><td>9</td><td>stage1_weighted</td><td>float 或 NA</td><td>完整 weighted 的一级全长分数，未过门仍可用</td></tr><tr><td>10</td><td>gate_pass</td><td>0、1 或 NA</td><td>记录级门控，只有 predicted 可判</td></tr><tr><td>11</td><td>result</td><td>str 或 NA</td><td>有序正式标签或 Inc Unclassified，非正式结论为 NA</td></tr><tr><td>12</td><td>predicted_label_count</td><td>int 或 NA</td><td>只算正式标签，无命中为 0，不能判断留 NA</td></tr><tr><td>13</td><td>Inc18</td><td>float 或 NA</td><td>全长过门后 Inc18 的加权分数，来自 stage2 的零基列 0，和第 1 条阈值配对</td></tr><tr><td>14</td><td>IncC</td><td>float 或 NA</td><td>全长过门后 IncC 的加权分数，来自 stage2 的零基列 1，和第 2 条阈值配对</td></tr><tr><td>15</td><td>IncFIA</td><td>float 或 NA</td><td>全长过门后 IncFIA 的加权分数，来自 stage2 的零基列 2，和第 3 条阈值配对</td></tr><tr><td>16</td><td>IncFIB</td><td>float 或 NA</td><td>全长过门后 IncFIB 的加权分数，来自 stage2 的零基列 3，和第 4 条阈值配对</td></tr><tr><td>17</td><td>IncFIC</td><td>float 或 NA</td><td>全长过门后 IncFIC 的加权分数，来自 stage2 的零基列 4，和第 5 条阈值配对</td></tr><tr><td>18</td><td>IncFII</td><td>float 或 NA</td><td>全长过门后 IncFII 的加权分数，来自 stage2 的零基列 5，和第 6 条阈值配对</td></tr><tr><td>19</td><td>IncHI1</td><td>float 或 NA</td><td>全长过门后 IncHI1 的加权分数，来自 stage2 的零基列 6，和第 7 条阈值配对</td></tr><tr><td>20</td><td>IncHI2</td><td>float 或 NA</td><td>全长过门后 IncHI2 的加权分数，来自 stage2 的零基列 7，和第 8 条阈值配对</td></tr><tr><td>21</td><td>IncI</td><td>float 或 NA</td><td>全长过门后 IncI 的加权分数，来自 stage2 的零基列 8，和第 9 条阈值配对</td></tr><tr><td>22</td><td>IncK</td><td>float 或 NA</td><td>全长过门后 IncK 的加权分数，来自 stage2 的零基列 9，和第 10 条阈值配对</td></tr><tr><td>23</td><td>IncL</td><td>float 或 NA</td><td>全长过门后 IncL 的加权分数，来自 stage2 的零基列 10，和第 11 条阈值配对</td></tr><tr><td>24</td><td>IncN</td><td>float 或 NA</td><td>全长过门后 IncN 的加权分数，来自 stage2 的零基列 11，和第 12 条阈值配对</td></tr><tr><td>25</td><td>IncP</td><td>float 或 NA</td><td>全长过门后 IncP 的加权分数，来自 stage2 的零基列 12，和第 13 条阈值配对</td></tr><tr><td>26</td><td>IncQ</td><td>float 或 NA</td><td>全长过门后 IncQ 的加权分数，来自 stage2 的零基列 13，和第 14 条阈值配对</td></tr><tr><td>27</td><td>IncR</td><td>float 或 NA</td><td>全长过门后 IncR 的加权分数，来自 stage2 的零基列 14，和第 15 条阈值配对</td></tr><tr><td>28</td><td>IncU</td><td>float 或 NA</td><td>全长过门后 IncU 的加权分数，来自 stage2 的零基列 15，和第 16 条阈值配对</td></tr><tr><td>29</td><td>IncX1</td><td>float 或 NA</td><td>全长过门后 IncX1 的加权分数，来自 stage2 的零基列 16，和第 17 条阈值配对</td></tr><tr><td>30</td><td>IncX3</td><td>float 或 NA</td><td>全长过门后 IncX3 的加权分数，来自 stage2 的零基列 17，和第 18 条阈值配对</td></tr><tr><td>31</td><td>IncX_other</td><td>float 或 NA</td><td>全长过门后 IncX_other 的加权分数，来自 stage2 的零基列 18，和第 19 条阈值配对</td></tr><tr><td>32</td><td>IncY</td><td>float 或 NA</td><td>全长过门后 IncY 的加权分数，来自 stage2 的零基列 19，和第 20 条阈值配对</td></tr><tr><td>33</td><td>Inc_other</td><td>float 或 NA</td><td>全长过门后 Inc_other 的加权分数，来自 stage2 的零基列 20，和第 21 条阈值配对</td></tr><tr><td>34</td><td>reason</td><td>str</td><td>单一主要原因或非阻断提示，无原因留空</td></tr><tr><td>35</td><td>failed_unit_ids</td><td>列表文本</td><td>只列实际失败单位，已知无失败为空字段</td></tr><tr><td>36</td><td>candidate_labels</td><td>列表文本或 NA</td><td>局部命中但没有成为全长正式标签的候选</td></tr><tr><td>37</td><td>incomplete_fragment_labels</td><td>列表文本或 NA</td><td>证据不完整时仍可辨认的局部支持，不能当正式标签</td></tr><tr><td>38</td><td>fragment_support_reason</td><td>str 或 NA</td><td>候选或不完整证据的原因。加权无此原因为空文本，整条为 NA</td></tr></table></div><h2 id="s2-14">区别空文本、未知和失败</h2><div class="tbl"><table><tr><th>条件</th><th>candidate_labels</th><th>incomplete_fragment_labels</th><th>fragment_support_reason</th></tr><tr><td>direct 全部</td><td>NA</td><td>NA</td><td>NA</td></tr><tr><td>加权完整无候选</td><td>空字段</td><td>空字段</td><td>空字段</td></tr><tr><td>加权全长未过门，有局部候选</td><td>候选</td><td>空字段</td><td>full_length_gate_rejected</td></tr><tr><td>加权过门，候选仍低于全长标签阈值</td><td>候选</td><td>空字段</td><td>below_full_length_label_threshold</td></tr><tr><td>incomplete，有局部命中</td><td>NA</td><td>局部标签</td><td>full_length_incomplete</td></tr><tr><td>incomplete，已知无局部命中</td><td>NA</td><td>空字段</td><td>full_length_incomplete</td></tr><tr><td>incomplete，局部证据无法判断</td><td>NA</td><td>NA</td><td>full_length_incomplete</td></tr><tr><td>weighted skipped</td><td>NA</td><td>NA</td><td>空字段</td></tr><tr><td>weighted unscoreable</td><td>NA</td><td>NA</td><td>空字段</td></tr><tr><td>weighted failed</td><td>NA</td><td>NA</td><td>空字段</td></tr></table></div><p>多标签用半角分号，顺序按主表 13–33 列。候选和不完整标签均不增加正式计数。已知无失败时 failed_unit_ids 是空列表，写成空字段。未知或不适用为 null，表中为 NA。用户原文写 NA 就保留原文。skipped、unscoreable、incomplete、failed 的门控、正式结果、数量全为 NA。</p><p>第 8、9、13–33 列用可精确回读的最短十进制表示汇总后的 binary64，正负零统一写 0，最多 17 位有效数字。不做显示舍入后的二次判定。单次回读核对数值完全相等。独立版本间的特征逐元素容差为 0.0001 加 0.00001 乘参考绝对值，跨版主表适用数值绝对容差 0.0000001，固定特征的七数组和缺失掩码要求相同。这三个独立检验不能替代文件自己的精确回读。</p></section><section id="doc3"><h1 id="s3-0">七个业务与公共模块如何配合安装工具</h1><p>先在终端完整跑一遍第 2 课，再让调试器停在感兴趣的数据出现的位置。调试序列处理时只选 <code>scripts/cli.py</code>，以当前工程根目录为工作目录。使用 WSL 侧已激活的解释器。调试参数从手册的命令中取 <code>step</code> 开始的部分。遇到环境变量占位时，在调试参数里填变量的实际值，保留含空格路径为一个参数。下表给出函数名，断点落在函数体内第一条可执行语句。带 yield 的函数等到调用方索取元素才会进入。</p><div class="tbl"><table><tr><th>场景</th><th>建议先停在这里</th><th>观察对象</th><th>继续前的自测</th></tr><tr><td>全局入口</td><td>cli.py · parse</td><td>argv、action、step</td><td>首次 run 缺 mode 能启动计算吗</td></tr><tr><td>配置与锁</td><td>common.py · config、lock</td><td>原始路径、计划、锁类型</td><td>只读复查能同时进行吗</td></tr><tr><td>step read</td><td>read_sequences.py · iter_records</td><td>path、facts、record</td><td>只看第 2 条能证明整个文件正常吗</td></tr><tr><td>step prepare</td><td>mode_control.py · prepare</td><td>预检和写出的映射行</td><td>一个 A 和另一个 A 怎么区分</td></tr><tr><td>step encode</td><td>encode_ntv3.py · iter_batches</td><td>width、cap、pending</td><td>两个长度落入不同桶时会发生什么</td></tr><tr><td>step predict</td><td>predict_rf.py · validate_features、decide</td><td>n、values、first、second、failed</td><td>gate 为 0 时怎样保存二级概率</td></tr><tr><td>step aggregate</td><td>mode_control.py · aggregate</td><td>映射、索引、行组、预测数组</td><td>一条记录的几段怎么合回一行</td></tr><tr><td>step write</td><td>write_csv.py · format_row、validate_rows</td><td>原对象、表头、序列化和回读</td><td>已知空列表与未知在表里一样吗</td></tr></table></div><h2 id="s3-1">一次调试先回答一个问题</h2><p>1. <a href="../scripts/cli.py" class="">入口</a> 把字符串变成 Namespace，检查动作与参数组合，再让 dispatch 选路径。main 管理退出状态。练习时，read 只预览，prepare 只准备，aggregate 只汇总。自动运行沿同一批函数继续到正式发布。打开 test_management.py 的 MATRIX，先猜 <code>step read --replace</code> 的结果，再看 test_cli_cell 对被禁组合检查退出 2。帮助使用退出 0。</p><p>2. <a href="../scripts/common.py" class="">公共能力</a> 读取配置、校验登记的资产、生成规则摘要。首次运行允许明确参数覆盖本机默认值。恢复须遵守原计划。比较 run.json 的准备段和编码回执，路径移动后原始文件的字节摘要应相同。多读共享，写入排他，冲突立刻报告 40。Progress 估算近期处理速度，分母和工作量用同一单位，阶段改变时重置。采样失败不影响计算。</p><p>3. <a href="../scripts/read_sequences.py" class="">读取</a> 从原始流获取字节。gzip 的摘要覆盖压缩字节。解压后拼接跨行序列，FASTQ 用质量总长度确认记录结束。缺加号或质量长度错误会导致全文件退出。质量字符本身、加号后的说明不参与评分。只预览 Q0 的下标 1 会提前返回 complete_check=false。让生成器自然结束才能取得完整 facts。</p><p>4. <a href="../scripts/mode_control.py" class="">调度</a> 先按原始位置分配身份，再按模式建计划。完整预检后，编码器从原件再次取数据，同步核原件、记录和单位身份。切分坐标存在映射里，片段按需在内存重建。把 T6 第二条的映射和特征索引并排看。缺失单位不能向后借用别人的行。汇总按原序合并，每组最多输出一条用户记录。空任务没有模型组，仍能按映射写表。</p><p>5. <a href="../scripts/encode_ntv3.py" class="">编码</a> 最多取 16 个就绪单位为重排窗口，按补齐长度排序。窗口与模型批量各有限制。宽度向上取到 128 的倍数，长度 128、129 分别得到 128、256。宽度变化即交出前批。预算 1024、宽 256、上限 2 时，若没有显存限制，最多装 2 条。启用显存估计时还扣留 512 MiB 并折算可用长度。cap 最小 1，仍可能资源不足。不要因此把模型错误标成某条记录未命中。</p><p>6. <a href="../scripts/predict_rf.py" class="">预测</a> 先校验摘要、形状、类型、有限值和索引，再按块读特征。第一阶段对 N 个单位计算，第二阶段只取过门的行，返回时按筛选前的全局 <code>feature_index</code> 回填各自的概率行。例中 first=[0.25, 0.75] 且没有失败，则 gate=[0, 1]。第一行二级概率为 21 个 NaN，标签为 21 个 0。第二行若全部有效但低于阈值，内部为 Inc_no_call。若第二行缺失且有隔离失败证据，则保留已知的第一阶段信息，标签改记未知。</p><p>7. <a href="../scripts/write_csv.py" class="">写表</a> 接收 18 键记录，format_row 把一个向量展开成 21 列。交付前按列序和原始记录顺序重读验证。正式运行通常从内存流取得对象，分步写表读取已验证 JSONL。从 write 主动复算时，源目录的明细只供读取。恢复也须先核原明细，不重新汇总。对比同一行原始文本 NA、空列表的空字段与未定义的 NA 时，先确定列类型。</p><h3 id="s3-2">分块以后怎样查回概率</h3><p>下面是受控示例。取 5 行特征，按 3 行一块，一级概率依次为 0.75、0.20、0.50、0.10、0.90。<a href="#predict_rf-L171" class="">第二阶段</a> 只接收过门行。第一块筛完的 <code>ids=[0, 2]</code>，返回值在块内位置 1，对应全局 <code>dest[2]</code>。下一块筛完是 <code>ids=[4]</code>，返回值虽在块内位置 0，仍写入 <code>dest[4]</code>。若特征行 2 出现可隔离故障，查 <code>failures[2]</code>，成功的 0、4 行保留。这个例子只说明回填和失败定位，T6 的实际过门情况另见数据字典。</p><h2 id="s3-3">从一批输入跟踪到磁盘</h2><p>在 encode_batch 里取 B 条同宽序列，补齐宽度 L。tokenizer 关闭特殊标记和二次补齐，返回 input_ids 的形状是 (B,L)。正向和反向互补各进行一次前向计算，最后隐层是 (B,L,1536)。位置掩码排除补齐区域，按真实长度取平均，再把两个方向等权合并为 float32 的 (B,1536)。输入中间真实的 N 与末端人为填充按位置区分。torch.inference_mode 只用于推理。若批次行号依次为 2、0，scatter_window 仍写入目标行 2 和 0。窗口结束前检查漏行、重复位置和非有限值。</p><p class="line">- <a href="https://numpy.org/doc/stable/reference/generated/numpy.load.html" class="">NumPy 数据读取</a> 的 mmap_mode="r" 使特征矩阵按需映射。allow_pickle=False 拒绝对象数组。写矩阵用 open_memmap 保留 NPY 头。概率 NPZ 是多数组容器，读其中一个成员和映射独立 NPY 的内存代价有区别。</p><p class="line">- <a href="https://joblib.readthedocs.io/en/stable/generated/joblib.load.html" class="">joblib 载入</a> 会反序列化对象，必须先确认可信来源与本地摘要。控制脚本不接收直接替换任意权重的命令行参数。NT_V3 的配置、分词器和权重也只从核准的本机目录加载。</p><p class="line">- <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html" class="">随机森林概率接口</a> 对一阶段返回 (B,2)，需核类别顺序。对多输出返回 21 个数组的列表。逐项按 classes_ 找 1 所在列，若该输出只有类别 0 则阳性概率为 0。先前未过门而未计算的二级概率继续为缺失。</p><p class="line">- 预测使用 rf_block 控制每块单位数，编码的 batch_size 控制前向批量。观察第二阶段速度时看通过门控的单位总数。psutil 负责进程指标，nvidia-smi 可用时提供设备信息，采不到的值为 NA。资源数字用于排查运行条件，不能据此评判分类准确性。</p><h2 id="s3-4">单独调试安装器</h2><p>在同一工程根调试 <a href="../tools/model_install.py" class="">tools/model_install.py</a>。不要给业务 cli.py 加安装参数。初次观察可把调试参数设为 <code>--check</code>。需要复现写入或中断时，调试手册的临时 pytest 用例，避免触及个人模型目录。</p><div class="tbl"><table><tr><th>观察时机</th><th>断点或函数</th><th>观察什么</th></tr><tr><td>选参数</td><td>parse、run、inspect</td><td>不带离线选项为 None，裸选项为 True，带路径为字符串。只检查走 inspect，互斥错误在解析时停止</td></tr><tr><td>定义与兼容</td><td>common.config、delivery、runtime_compatibility</td><td>检查整份配置选择、三份文件摘要和固定修订。分发清单只含四个顶层键，内存中的 files 按资产路径生成</td></tr><tr><td>路径与顺序</td><td>describe、common._sources、_parts</td><td>对照资产表和来源，items 下标 0 是阈值，1～7 是 NTv3，8～11 是源码，12、13 是 RF。改变来源键顺序不会改写资产顺序</td></tr><tr><td>只读检查</td><td>inspect、common.registered</td><td>看 gaps、mismatched、registration 和 ready。即使前两个列表为空，本工程未登记仍返回 1</td></tr><tr><td>缺件处置</td><td>install、url_for、download</td><td>7 件 NTv3 和 4 份配套源码都要自备。默认安装缺源码时提示修订 C，不能向 HF 发请求。只有 RF 缺件可按需在线补取</td></tr><tr><td>离线导入</td><td>scan、source_tree、stage</td><td>先看目标缺失列表，再观察独立来源逐件核查。异址目标只缺 stage2.joblib 时，源端仍需核实 13 件</td></tr><tr><td>断流恢复</td><td><a href="../tools/transfer.py" class="">transfer.py</a> 的 _checkpoint、_download、_receive</td><td>比较状态中的 offset、前缀摘要和 ETag，看响应区间能否接续。不能确认时不追加字节</td></tr><tr><td>RF 合并</td><td>download、combine</td><td>最后一卷 verified 仍需按序拼接后再核整件大小和摘要。临时文件通过后才进入候选位置</td></tr><tr><td>登记与业务读取</td><td>commit、common.valid_registration、check_markers、verified_assets</td><td>将事务标记中的尝试编号和请求摘要与成功回执相核。未提交时不能借无关回执启用，提交后清场失败可只读核实</td></tr></table></div><p><b>对照两次检查。</b> 在 <code>test_f01_complete_requires_local_registration</code> 中跟入 <code>check</code>，观察 <code>snapshot</code> 保存的路径、时间和摘要。第一次检查在所有文件与环境合格时仍显示 <code>unregistered</code>、<code>not_ready</code>，并且编码前核验拒绝继续。执行测试内的原地登记后，第二次检查显示 <code>registered</code>、<code>ready</code>。两次检查各自前后的快照都应相同。只读检查不能补写回执。</p><p><b>跟踪本机登记。</b> 在 <code>common.layout_id</code> 观察布局摘要的输入种类。它把主机、系统用户、工程位置与目录标识、分发清单和三个目标目录绑定起来。本工程只认当前布局的有效技术回执。切换到另一工程时可复用本人已有的合格材料，但须分别登记。不要在调试记录中展示原始主机标识、凭据或私人路径。</p><p><b>把登记与文件复查分开。</b> 在 <code>test_recheck_after_registration</code> 中，先登记小样，再观察测试如何用同长内容替换一个文件。加载前的 <code>verified_assets</code> 先核定义、阈值、事务和登记，再按阶段检查所需文件。编码要核对 NTv3 与配套源码，预测要核对 RF 和阈值。旧的成功记录不能证明今天的文件仍然相符。</p><p><b>跟一次真实的本机回环请求。</b> 在 test_loopback_resume 中停在第二次 result 调用处。检查第 22 卷已收字节、上一尝试编号和 local.requests。恢复后应只请求末卷剩下的区间，第三次不传新字节。小文件和模拟服务由测试构造，没有访问真实发布地址。</p><p><b>常见失败。</b> 参数错误先查是否把 <code>--check</code> 与离线混用。配置异常先检查显式路径与三键完整性。依赖版本冲突时检查 <code>mismatched</code>，即使完整性为 complete，也不能开始计算。若缺少自备文件，先核对官方来源、固定修订和相对路径。指定离线来源时，区分目标已有坏件和来源不完整两类错误，均不能靠切换到网络覆盖。最后写回执失败要保留缓存和事务标记，排除磁盘或权限问题后按原命令重试。失败的纯检查不触发修复。</p><h3 id="s3-5">在小文件中看见失败原因</h3><p>在教学版测试的临时目录里复现下面八个拒绝分支。四种来源分别配上“目标已齐”和“目标缺一件”两种状态。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -p no:cacheprovider -q \
+  --export record-results</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴含明细的新正式 directory ' DETAIL</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py run \
+  --source "$DETAIL" \
+  --from-stage write</code></pre>
+<p>第一份 9 件，第二份 8 件。只写表不会附送来源 JSONL，也不允许要求导出它。原目录保持只读。另对自己第 7 课的完整练习试一次重写，先确认 REVIEW 确实是用于练习的 review 子目录。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py step write \
+  --source "$REVIEW" \
+  --replace</code></pre>
+<p>合法替换无需再次询问，仍有九件，明细不改。若改为重做汇总，旧 CSV 失效，成功后只剩八件，需主动再执行 write。提交失败保留可信旧组，看到异常事务标记时停止使用该目录并保留现场。正式目录不允许覆盖。</p>
+<p>仅在真的有中断工作区时执行下面两行。不要用正式发布目录练习恢复。准备身份可信后才可接续，完整阶段按原条件复用。若明确迁移输入，可补充同字节的 <code>--input</code>，指定错址不会退回原地址。</p>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">read -r -p '粘贴中断任务 .work 下的完整目录 ' WORK</code></pre>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python scripts/cli.py resume \
+  --source "$WORK"</code></pre>
+<p>原业务验收中只写表复算的八组中断练习中，写表前中断的四组恢复时各写一次，写完待发布的四组不重写。八次均沿用原编号。不方便制造中断时，在下面第 10 课的测试中看 <code>test_write_only_restart</code> 和 <code>test_restart_evidence</code>，保留真实资料不动。</p>
+<h2 id="s1-17">第 10 课　独立检查，留下自己的一页记录</h2>
+<div class="bar">Bash<button class="copy">复制命令</button></div><pre><code class="language-bash">python -m pytest -p no:cacheprovider -q tests</code></pre>
+<p>本版共有 596 项，含原有业务 331 项、安装器 170 项、传输 38 项和分发与登记 v2 专项 57 项。按函数定位可先读 <a href="#doc3">测试导读</a>。小型受控测试可以稳定复现损坏、中断和登记失败。另跑真实样本时写下环境、输入摘要、参数、实际终端退出、run_id、三种行数、过门数和主表摘要。只有退出为 0、流程为 COMPLETE、行数符合输入且复查通过，才把一次正式运行列为技术通过。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>本人练习，留空自填</th>
+<th>观察值</th>
+<th>证据位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>☐ 手工推导 direct 与 weighted 的 R/M/N</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>☐ 核对第二条 A、全 N、短记录和重复内容</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>☐ 比较同模式两份主表，检查空字段与 NA</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>☐ 在临时材料上说明失效、缺证、未生成的区别</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>☐ 看懂一次失败如何从入口码追到实际文件</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>历史业务验收用的正式 D0 取自核准参考包，含 889、901 bp 两条。公开 <a href="../examples/D0.fasta">D0.fasta</a> 是不同的合成练习，不能拿它的结果代替正式 D0 对照。W0 用来查重复与跳过，W-ref 用于相同语义比较。以技术一致性报告界定本次范围。</p>
+</section><section id="doc2"><h1 id="s2-0">追踪一条记录，核对每个交接文件</h1>
+<h2 id="s2-1">进入模型计算以前，先认三份清单</h2>
+<p>先按相对路径找文件，再核对计算依据与取得方式。同名字段在不同文件中可能有不同含义。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>文件</th>
+<th>回答的问题</th>
+<th>对照方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../config/assets.json">assets.json</a></td>
+<td>最终要哪些文件</td>
+<td><code>schema</code> 为整数 1。按 <code>files[].path</code> 找到 13 件外部材料与 1 件工程阈值，逐件核对正整数 <code>size_bytes</code> 与 64 位小写十六进制字符串 <code>sha256</code></td>
+</tr>
+<tr>
+<td><a href="../config/contract.json">contract.json</a></td>
+<td>采用哪套计算</td>
+<td><code>schema_version</code> 为字符串 <code>"1"</code>。沿 <code>encode.checkpoint</code> 和 <code>encode.source</code> 分别追踪 A 和 B。阶段定义、标签次序和门控仍按此文件解释</td>
+</tr>
+<tr>
+<td><a href="../config/model_delivery.json">model_delivery.json</a></td>
+<td>来源在哪里，文件如何取得和组装</td>
+<td>顶层恰好四键。整数 <code>schema=2</code>、两个原文件摘要字符串 <code>assets_sha256</code> 与 <code>contract_sha256</code>、按来源命名的对象 <code>sources</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../scripts/common.py">common.py</a> 的 <code>delivery()</code> 先按原始字节核验分发清单，再核对资产表和计算定义。它按路径查找资产，在内存中展开 <code>files</code>、<code>model_version</code> 和 <code>software_compat</code>。不要把这些运行时字段写回分发清单，也不要按两个文件中条目的排列位置配对。外部材料共 27,355,546,503 字节，另有随工程提供的 458 字节阈值。</p>
+<h3 id="s2-2">三个修订与三个来源</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>修订</th>
+<th>固定身份</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>5e6050bed864a5a8fb32481096bf555495316b31</code></td>
+<td><code>InstaDeepAI/NTv3_650M_pre</code> 的权重与配套文件</td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>0ecff3637f0d3ba5b686d1095083218157c2ca34</code></td>
+<td><code>InstaDeepAI/ntv3_base_model</code> 的历史计算源码修订，见 <code>contract.json</code></td>
+</tr>
+<tr>
+<td>C</td>
+<td><code>27682ed2f537a4c4fcc356b6b8201e7dfceca602</code></td>
+<td>同一源码仓库中用户取得四份原件所用的修订，见 <code>sources.vendor.revision</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>例如，C 仓库根下的 <code>modeling_ntv3_pretrained.py</code> 对应资产路径 <code>vendor/ntv3/modeling_ntv3_pretrained.py</code>。连同 <code>__init__.py</code>、<code>configuration_ntv3_pretrained.py</code>、<code>tokenization_ntv3.py</code>，四件均原名原字节使用。B 和 C 之间已逐件核对 Git 对象、长度及 SHA-256。相同结论只覆盖这四件，不扩展到整个仓库或两次修订的许可范围。</p>
+<p><code>sources</code> 只有下列三个键。各值均为对象，<code>kind</code>、<code>repository</code>、<code>access</code>、<code>acquisition</code>、<code>license_ref</code> 为字符串。Hugging Face 另有固定修订字符串 <code>revision</code>，GitHub 使用发行标签字符串 <code>tag</code> 且另含 <code>multipart</code> 对象。按 <code>license_ref</code> 定位相应文本。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>来源键和平台</th>
+<th>上游访问条件 <code>access</code></th>
+<th>取得途径 <code>acquisition</code></th>
+<th>本版安装器的实际行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ntv3</code> · <code>huggingface</code></td>
+<td><code>gated</code></td>
+<td><code>official_download</code></td>
+<td>A 的 7 件由有权访问的用户从官方自备。本版未开放自动下载，缺件时提示补齐</td>
+</tr>
+<tr>
+<td><code>vendor</code> · <code>huggingface</code></td>
+<td><code>gated</code></td>
+<td><code>user_provided</code></td>
+<td>C 的 4 件由用户自备。任何模式都不自动联网探测或获取这些源码</td>
+</tr>
+<tr>
+<td><code>rf</code> · <code>github</code></td>
+<td><code>public</code></td>
+<td><code>official_download</code></td>
+<td>仅默认在线策略可按缺件从 <code>chrisjack007/IncFinder_showcase</code> 的 <code>v0.5.0rc2</code> 取得 RF 附件</td>
+</tr>
+</tbody>
+</table></div>
+<p>回执中的 14 项按固定顺序报告。下标 0 为工程阈值，1–7 为 NTv3，8–11 为配套源码，12–13 为两阶段 RF。文件在磁盘上按 <code>nt_dir</code>、<code>vendor_dir</code>、<code>rf_dir</code> 定位。没有设置三键时分别用 <code>models/ntv3</code>、<code>vendor/ntv3</code>、<code>models/rf</code>。自定义时要同时给出三键，相对值以工程根为基准。命令行配置文件和离线来源目录的相对路径以命令启动目录为基准。</p>
+<h3 id="s2-3">从 23 个 RF 附件还原 2 个目标</h3>
+<p><code>stage1.joblib</code> 作为整件核验。<code>sources.rf.multipart.file</code> 指定 <code>stage2.joblib</code>，<code>part_bytes</code> 为整数 1,073,741,824。<code>sha256</code> 是按卷序排列的 22 个摘要字符串，数组下标 0 对应 <code>stage2.joblib.part-001</code>，下标 21 对应末卷 <code>.part-022</code>。前 21 卷各等于常规卷长，末卷为 316,253,721 字节。合计为 22,864,832,025 字节。</p>
+<p>读 <a href="../tools/model_install.py">安装工具</a> 的 <code>download()</code> 和 <code>combine()</code>。先逐卷核验，按序拼接后再查资产表中的整件长度与摘要。即使 22 卷各自正确，整件校验失败也不能启用。离线来源应提供两份最终权重。测试用的短字节串和回环服务只演示这条路径，不提供真实模型。</p>
+<h2 id="s2-4">安装回执与业务回执</h2>
+<p>安装器按尝试编号保存 <code>.install/receipts/&lt;install_id&gt;.json</code>。技术回执的 <code>schema=2</code> 由 <code>RECEIPT_SCHEMA</code> 独立定义，和分发清单的格式号分别校验。旧格式回执不能证明本版已登记。业务 <code>run.json</code> 用 <code>run_id</code> 跟踪一次序列任务。准备、特征、预测和主表中的行号不写入安装回执。</p>
+<h3 id="s2-5">读一张技术回执</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型及读法</th>
+<th>交叉检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>install_id</code>、<code>started_at</code>、<code>ended_at</code></td>
+<td>UUID 字符串、两个 UTC 时间字符串</td>
+<td>结束不得早于开始。重试产生新编号，有相同请求的中断或失败依据时才记录字符串 <code>resumed_from</code></td>
+</tr>
+<tr>
+<td><code>config_source</code>、<code>config_file</code>、<code>config_sha256</code></td>
+<td>选择标志、配置路径、原文件摘要</td>
+<td>优先 <code>explicit</code>，其次 <code>local</code>，再用 <code>defaults</code>。整份选择，坏配置不回退。默认配置的路径和摘要为 <code>null</code></td>
+</tr>
+<tr>
+<td><code>offline_state</code>、<code>transport</code>、<code>source_dir</code></td>
+<td>两个策略字符串和可空的来源路径</td>
+<td><code>absent</code> 对应 <code>online</code>，<code>bare</code> 对应 <code>existing</code>，<code>directory</code> 对应 <code>offline</code>。仅第三种记录来源绝对路径，已解析的路径在后续配置失败时仍保留</td>
+</tr>
+<tr>
+<td><code>location</code>、<code>deployment</code>、<code>layout_id</code></td>
+<td>三个目标路径的对象、<code>project</code> 或 <code>external</code>、布局摘要</td>
+<td>布局摘要关联本机、用户、工程、分发定义和目标。更换用户、机器或工程后须独立核验登记</td>
+</tr>
+<tr>
+<td><code>request_sha256</code></td>
+<td>成功登记需要的摘要字符串</td>
+<td>绑定布局、配置选择和摘要、离线来源、传输策略、分发定义</td>
+</tr>
+<tr>
+<td><code>software_version</code>、<code>model_version</code>、<code>compatibility</code></td>
+<td>两个版本字符串和兼容性对象</td>
+<td>核对发行版、契约格式、阶段版本、实际依赖版本 <code>runtime</code> 和不匹配项数组 <code>mismatched</code>。成功时数组为空</td>
+</tr>
+<tr>
+<td><code>delivery_sha256</code>、<code>assets_sha256</code>、<code>contract_sha256</code></td>
+<td>三个 SHA-256 字符串</td>
+<td>分别指向分发清单、资产表和计算定义的原始字节</td>
+</tr>
+<tr>
+<td><code>licence.sources</code></td>
+<td><code>licence</code> 与其下的 <code>sources</code> 都是对象</td>
+<td>成功时保留清单的三个来源及许可引用。技术登记不判定个人资格</td>
+</tr>
+<tr>
+<td><code>access</code></td>
+<td>按来源记录本次实际在线访问的对象</td>
+<td>值为 <code>not_attempted</code>、<code>failed</code> 或 <code>success</code>。本版前两类始终未尝试。RF 的网络访问结果和文件校验结果分别看</td>
+</tr>
+<tr>
+<td><code>items</code>、<code>space</code></td>
+<td>资产项数组、按设备分组的空间对象</td>
+<td>成功时 14 项，逐件比 <code>actual_bytes</code>、<code>actual_sha256</code> 与预期。空间核对 <code>required_bytes</code> 和 <code>available_bytes</code></td>
+</tr>
+<tr>
+<td><code>network_bytes</code>、<code>copied_bytes</code></td>
+<td>非负整数字节数</td>
+<td>前者统计实际网络传输，后者统计离线导入复制。在线策略复用齐备目标时二者都可为 0。离线绝不回退联网</td>
+</tr>
+<tr>
+<td><code>phase</code>、<code>status</code>、<code>activated</code></td>
+<td>阶段名、结果字符串、布尔值</td>
+<td>成功需同时为 <code>receipt</code>、<code>success</code>、<code>true</code> 且通过回执结构和内容核验。失败或部分完成时查 <code>error</code> 与 <code>recovery</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>items[].path</code> 是资产表相对路径，<code>source_id</code> 由路径推导，阈值为 <code>project</code>。观察 <code>action</code> 可区分 <code>skipped</code>、<code>reused</code>、<code>imported</code>、<code>downloaded</code>、<code>merged</code>。再看 <code>status</code> 是否从 <code>unchecked</code> 变为 <code>verified</code>，缺件与不符分别记作 <code>missing</code>、<code>invalid</code>。在线拼接时末项另记 <code>parts</code> 数组，其中 <code>ordinal</code> 是从 1 开始的整数卷号，<code>received_bytes</code> 可能小于整卷长度。已缓存字节不能重复计算为本次网络传输。</p>
+<p>同一用户可在两版配置中指向同一套私有材料。两个工程各自保存、校验本工程的记录，不相互继承登记。不同用户应隔离各自工程、配置、模型和记录。回执可能含本机绝对路径，仅在本地保留。软件不要求填写账号、机构、访问令牌或许可确认。使用前查阅 <a href="../THIRD_PARTY.md">第三方说明</a>，自行核实适用条件。向他人转交、建立镜像或提供离线整包需另核相应权限。</p>
+<h3 id="s2-6">只读检查怎样判定就绪</h3>
+<p><code>--check</code> 不联网、不交互、不写目录或回执、不清理标记、不加载或启用模型。先看来源途径与 <code>access=not_attempted</code>，再看四项诊断。下表假设依赖兼容、目录安全、没有未完成的事务。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>现场</th>
+<th>integrity</th>
+<th>compatibility</th>
+<th>registration</th>
+<th>readiness</th>
+<th>退出码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文件完整，尚未登记</td>
+<td>complete</td>
+<td>compatible</td>
+<td>unregistered</td>
+<td>not_ready</td>
+<td>1</td>
+</tr>
+<tr>
+<td>原地核验登记成功后再次检查</td>
+<td>complete</td>
+<td>compatible</td>
+<td>registered</td>
+<td>ready</td>
+<td>0</td>
+</tr>
+<tr>
+<td>同一位置仅有旧格式回执</td>
+<td>complete</td>
+<td>compatible</td>
+<td>unregistered</td>
+<td>not_ready</td>
+<td>1</td>
+</tr>
+<tr>
+<td>有符合结构的登记，之后一件内容损坏</td>
+<td>incomplete</td>
+<td>compatible</td>
+<td>registered</td>
+<td>not_ready</td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如，第一行可在核实自备来源后显式使用裸 <code>--offline</code> 原地登记，再核对第二行。依赖不符时看 <code>incompatible</code> 及不匹配项。尚未核到的维度可能是 <code>unknown</code>。未就绪或检查出错退出 1，参数冲突等用法错误退出 2。<code>--offline</code> 的两种形式都与 <code>--check</code> 互斥。帮助与参数错误均不产生安装回执。</p>
+<h3 id="s2-7">定位失败与中断</h3>
+<p><strong>来源缺失。</strong> 假设工程定义、依赖和目标路径正常，在空目标指定不存在的异址来源 <code>--offline unavailable</code>。回执应显示 <code>phase=preflight</code>、<code>status=failed</code>、<code>activated=false</code>，<code>source_dir</code> 末段为 <code>unavailable</code>，两个传输计数均为 0。异址导入先完整核对来源三个目录、13 件文件，即使目标已齐也要核源。只按需复制缺件，目标已有异物时停止。同址则直接核对目标，不回拷。</p>
+<p><strong>传输中断。</strong> 在 <code>setup</code> 或 <code>preflight</code> 失败时记录 <code>failed</code>，在 <code>acquire</code> 或 <code>activate</code> 中断且能写出失败回执时记录 <code>partial</code>。先看 <code>error.phase</code>、<code>reason</code> 和出错路径，再看 <code>recovery</code> 中已验证路径及下一步。修复后原样重跑原命令。<a href="../tools/transfer.py">传输模块</a> 复核缓存前缀、对象身份、偏移及强 ETag，响应区间与原件匹配才继续接收。</p>
+<p><strong>提交中断。</strong> <code>.incfinder-pending</code> 是事务标记，包含 <code>install_id</code> 和请求摘要 <code>key</code>。新文件尚未完成登记时，其他成功回执不能替代这次提交。若匹配的成功回执已持久保存，仅清理标记失败，纯检查可以识别这次提交但不改现场。保存回执失败时可能只有终端错误。保留旧合格版本，未启用的新材料留待恢复。业务加载前还要检查当前定义、登记与本阶段文件。编码核 7+4 件，预测核 2 份权重与阈值。无模型练习无需为此加载模型。</p>
+<h2 id="s2-8">第二条 A 从输入到输出</h2>
+<p>本版已在 WSL Ubuntu 独立环境完成自备 7＋4 件后的 RF 冷获取、登记及 T6 实跑。下表按 CPU、批量 1 的留存结果复核。<a href="../examples/expected/direct/sequence_results.csv">direct 主表</a>和 <a href="../examples/expected/weighted/sequence_results.csv">weighted 主表</a>可用 <a href="#doc0">README 第 4 节</a>的命令比对。第 7 节给出从主表追到原件和版本的示例。对照时先确认 <code>run.json</code> 的模式和原件 SHA-256，再看相对路径。原位置 <code>row_index=1</code> 对应第二条记录，完整标题为 A second，长 20000 bp。表中的坐标从 1 开始，两端都包含。矩阵位置从 0 开始。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>模式</th>
+<th>计划行中的单位</th>
+<th>闭区间</th>
+<th style="text-align:right">权重</th>
+<th style="text-align:right">feature_index</th>
+<th style="text-align:right">stage1</th>
+<th style="text-align:right">gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>direct</td>
+<td>无，超过整条上限</td>
+<td>空</td>
+<td style="text-align:right">空</td>
+<td style="text-align:right">无</td>
+<td style="text-align:right">无</td>
+<td style="text-align:right">无</td>
+</tr>
+<tr>
+<td>weighted</td>
+<td>R000001_S001</td>
+<td>1 至 10000</td>
+<td style="text-align:right">0.5</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0.20000000298023224</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>weighted</td>
+<td>R000001_S002</td>
+<td>10001 至 20000</td>
+<td style="text-align:right">0.5</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0.17800000309944153</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<p>取 weighted 中第二条 A 的第一个单位，<code>features.npy[1, :4]</code> 实测为 <code>[-0.3132472038269043, -0.3228995203971863, -0.2296326756477356, -0.35339614748954773]</code>。这是向量开头四个分量，不能拿来当四个标签的概率。两片段正好等长，一级加权和为 <code>0.5 × 0.20000000298023224 + 0.5 × 0.17800000309944153 = 0.18900000303983688</code>。全长没有过门，已过门长度占比为 0，正式文本 Inc Unclassified，计数 0。两列辅助列表均为已知空。对应 direct 行仍有原始标题和长度，原因为 above_maximum_length，正式三项均为 NA。</p>
+<h2 id="s2-9">同一原始位置在两种模式下对应哪些特征行</h2>
+<p>在 <code>record_map.tsv</code> 按 <code>row_index</code> 找该条记录的计划行，再用 <code>unit_id</code> 连接 <code>feature_index.tsv</code>。下表列出 T6 各记录对应的全局 <code>feature_index</code>，两种编号都从 0 开始。无表示没有特征行，原记录仍占主表一行。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align:right">row_index</th>
+<th>原始标题</th>
+<th>direct 状态</th>
+<th>direct 特征行</th>
+<th>weighted 状态</th>
+<th>weighted 特征行</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>A first</td>
+<td>ready</td>
+<td>[0]</td>
+<td>ready</td>
+<td>[0]</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td>A second</td>
+<td>skipped</td>
+<td>无</td>
+<td>ready</td>
+<td>[1, 2]</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>C short</td>
+<td>skipped</td>
+<td>无</td>
+<td>skipped</td>
+<td>无</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>D unknown</td>
+<td>unscoreable</td>
+<td>无</td>
+<td>unscoreable</td>
+<td>无</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>E one</td>
+<td>ready</td>
+<td>[1]</td>
+<td>ready</td>
+<td>[3]</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td>F one</td>
+<td>ready</td>
+<td>[2]</td>
+<td>ready</td>
+<td>[4]</td>
+</tr>
+</tbody>
+</table></div>
+<p>以 E one 为例。它在原件中的 <code>row_index</code> 始终为 4。在 direct 的完整特征矩阵和概率数组里查第 1 行，在 weighted 中查第 3 行。看 <a href="#predict_rf-L171">预测回填</a> 中的 <code>ids</code> 时，按当前模式选用特征行号。相同的原始 ID 不能代替 <code>unit_id</code> 做这次连接。</p>
+<h2 id="s2-10">文件与对象</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>生产者与消费者</th>
+<th>现场检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>run.json</td>
+<td>控制层按提交更新，恢复、复算、核验读取</td>
+<td>核阶段状态、定义、计划、修订、来源与实物清单</td>
+</tr>
+<tr>
+<td>details/prepared/record_map.tsv</td>
+<td>prepare 写，重读、连接和汇总读</td>
+<td>M 行，原序和坐标明确</td>
+</tr>
+<tr>
+<td>details/features/features.npy</td>
+<td>encode 写，predict 只读映射</td>
+<td>N×1536，float32，全部有限</td>
+</tr>
+<tr>
+<td>details/features/feature_index.tsv</td>
+<td>encode 写，predict 与 aggregate 读</td>
+<td>N 行，零基顺序，单位名、长度和摘要相符</td>
+</tr>
+<tr>
+<td>details/features/features.json</td>
+<td>encode 写，预测与复查核对</td>
+<td>看 shape、dtype、实际设备、批量与两个配套摘要</td>
+</tr>
+<tr>
+<td>details/prediction/probabilities.npz</td>
+<td>predict 写，aggregate 和核验读</td>
+<td>未压缩容器，七个成员按原特征位置对齐</td>
+</tr>
+<tr>
+<td>details/prediction/prediction.json</td>
+<td>predict 写，汇总与核验读取</td>
+<td>类别、阈值、行数、过门数、实际块大小及失败归属</td>
+</tr>
+<tr>
+<td>sequence_results.csv</td>
+<td>write 写，独立回读</td>
+<td>R 行，UTF-8 BOM，逗号分隔，38 列</td>
+</tr>
+<tr>
+<td>record_results.jsonl</td>
+<td>练习汇总必存，正式按需</td>
+<td>R 行，每行一个 18 键对象，写表前核完整字节及原序</td>
+</tr>
+<tr>
+<td>fragments.fasta</td>
+<td>weighted 且明确选择才导出</td>
+<td>供人查看，不参与后续编码</td>
+</tr>
+</tbody>
+</table></div>
+<p>准备信息位于回执的 prepare 段，含 schema_version、run_id、length_mode、input_path、input_sha256、map_sha256、prepare_rules_sha256。另用 prepare_sha256 绑定这七项。input_path 用于定位，内容身份用原文件字节，包括压缩头。显式定位错误不回退。常规路径将第一次摘要与解析合并，将第二次比对与编码合并。只有第二遍耗尽、映射和原文件身份都相符，才接受本次编码。</p>
+<h2 id="s2-11">三种行数与两张 TSV</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>映射列</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1–5</td>
+<td>row_index、record_id、header、length_bp、sequence_sha256</td>
+<td>原始记录的零基位置、首词、完整标题、序列长度、规范文本摘要。不可解码时保留原始片段字节摘要</td>
+</tr>
+<tr>
+<td>6–9</td>
+<td>unit_id、segment_index、start_bp、stop_bp</td>
+<td>原序加 1 起算的单位次序，边界为闭区间。位置 1 的第二片为 R000001_S002</td>
+</tr>
+<tr>
+<td>10–11</td>
+<td>weight、unit_sha256</td>
+<td>加权时按片段长度除以原长。整条权重为空。未规划时单位段都留空</td>
+</tr>
+<tr>
+<td>12–13</td>
+<td>plan_status、reason</td>
+<td>ready、skipped、unscoreable 及单一主要原因</td>
+</tr>
+</tbody>
+</table></div>
+<p>同一条原始记录至少留一行。只有 ready 进入索引，四列依次是 feature_index、unit_id、unit_length_bp、unit_sha256。在加权 T6 中，五行依次关联 <code>R000000_S001 / R000001_S001 / R000001_S002 / R000004_S001 / R000005_S001</code>，长度依次为 1000、10000、10000、1000、1500。最后一条的原始位置是 5，特征行是 4。去掉任何一列身份依据，都会让错位或原件变化更难定位。</p>
+<p>文件边界错误优先整次停止，例如空文件、缺首标题、压缩损坏、FASTQ 缺加号行或质量长度不符。质量字符范围和加号行的 ID 不做额外限制。边界可靠时按空记录、非法字符、全 N、长度限制、可处理的顺序决定计划。缺标题可以只提示。整条全 N 为 all_n_sequence，长记录内的全 N 片段为 all_n_fragment。后者保留位置，不独立计算。</p>
+<h2 id="s2-12">七个数组</h2>
+<p>以下 N 是可计算单位数。只有失败有可靠依据才可保留相应缺值，不允许为配齐形状随意补零。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>键</th>
+<th>类型及形状</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>stage1</td>
+<td>float32 [N]</td>
+<td>一级正类概率，一级失败为 NaN</td>
+</tr>
+<tr>
+<td>stage2</td>
+<td>float32 [N,21]</td>
+<td>二级逐列概率。正常未过门和出错行均为 NaN，须结合门控与失败清单</td>
+</tr>
+<tr>
+<td>gate</td>
+<td>float32 [N]</td>
+<td>一级达到 0.5 记 1，正常拒绝为 0，一级未知为 NaN</td>
+</tr>
+<tr>
+<td>labels</td>
+<td>float32 [N,21]</td>
+<td>有效判定为 0 或 1，正常未过门为全零，失败为 NaN</td>
+</tr>
+<tr>
+<td>internal_status</td>
+<td>Unicode U12 [N]</td>
+<td>Unclassified、Inc_no_call、Inc_called、failed</td>
+</tr>
+<tr>
+<td>external_classified</td>
+<td>float32 [N]</td>
+<td>有正式单位命中记 1，无命中 0，失败为 NaN</td>
+</tr>
+<tr>
+<td>external_unclassified</td>
+<td>float32 [N]</td>
+<td>上一项的补数，失败仍为 NaN</td>
+</tr>
+</tbody>
+</table></div>
+<p>按下表检查门控。只在确认过门且二级有效时逐列比较，等于阈值算命中。二级失败时一级的有效值及门控仍保留在数组中。若第一阶段有效拒绝，那一行已得到完整判断。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>单位内部状态</th>
+<th>记录层结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正常拒绝</td>
+<td>Unclassified</td>
+<td>整条 predicted，0，Inc Unclassified，0</td>
+</tr>
+<tr>
+<td>过门且正常无命中</td>
+<td>Inc_no_call</td>
+<td>整条 predicted，1，Inc Unclassified，0</td>
+</tr>
+<tr>
+<td>过门且有命中</td>
+<td>Inc_called</td>
+<td>整条 predicted，1，有序标签，真实数量</td>
+</tr>
+<tr>
+<td>有证据的计算错误</td>
+<td>failed</td>
+<td>核对失败清单，再按记录其余单位决定是否不完整</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>纸算练习</strong>。阈值只为说明运算，不能替代工程配置。两片等长，一级值取 0.6、0.1，平均 0.35，前一片的局部标签可以留下候选。改为 0.6、0.8 后平均约 0.7，若某列局部分数为 1、0，全长分数为 0.5，在练习阈值 0.8 下仍是候选。只有完整记录才这样计算。出现一个明确故障和一片全 N 时，主因优先 calculation_failed，其次 all_n_fragment，再次 missing_header。有效片段只能提供辅助证据，不能缩小分母重新判全长。用 test_partial_and_candidates 复核这些受控场景。</p>
+<h2 id="s2-13">18 个逻辑字段展开为 38 列</h2>
+<p>内部表示按下表前 12 列，加一个 weighted_scores，再接最后 5 列，共 18 键。weighted_scores 是 21 个数或 null，写表后固定占 21 列。direct 全部为 NA。weighted 仅在成功完成且全长过门时填数。按类别 j，完整记录的得分为各片段权重乘以该列二级概率之和，正常未过门的片段贡献 0。阈值来自 <a href="../config/thresholds.tsv">正式表</a>。各类别独立判断，不能取最大一列代替。</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th style="text-align:right">列</th>
+<th>名称</th>
+<th>还原的类型</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td>row_index</td>
+<td>int</td>
+<td>原文件零基位置，回填用的唯一记录键</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>record_id</td>
+<td>str</td>
+<td>标题首词，可重复，可为空，原文 NA 仍是文本</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>length_mode</td>
+<td>枚举</td>
+<td>direct 或 weighted，决定后面片段列是否适用</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>header</td>
+<td>str</td>
+<td>去除格式标记后的完整标题，保留空格与标点</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td>length_bp</td>
+<td>int 或 NA</td>
+<td>已知空记录为 0，确实无法解码且可跳过的记录才允许未知</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td>status</td>
+<td>枚举</td>
+<td>记录级处理结果，见下表</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td>fragment_count</td>
+<td>int 或 NA</td>
+<td>加权时有单位名的映射行数，全记录占位时为 0</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td>scored_length_ratio</td>
+<td>float 或 NA</td>
+<td>在完整 weighted 中，通过第一阶段的片段长度占全长的比例</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td>stage1_weighted</td>
+<td>float 或 NA</td>
+<td>完整 weighted 的一级全长分数，未过门仍可用</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td>gate_pass</td>
+<td>0、1 或 NA</td>
+<td>记录级门控，只有 predicted 可判</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td>result</td>
+<td>str 或 NA</td>
+<td>有序正式标签或 Inc Unclassified，非正式结论为 NA</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td>predicted_label_count</td>
+<td>int 或 NA</td>
+<td>只算正式标签，无命中为 0，不能判断留 NA</td>
+</tr>
+<tr>
+<td style="text-align:right">13</td>
+<td>Inc18</td>
+<td>float 或 NA</td>
+<td>全长过门后 Inc18 的加权分数，来自 stage2 的零基列 0，和第 1 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">14</td>
+<td>IncC</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncC 的加权分数，来自 stage2 的零基列 1，和第 2 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">15</td>
+<td>IncFIA</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncFIA 的加权分数，来自 stage2 的零基列 2，和第 3 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td>IncFIB</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncFIB 的加权分数，来自 stage2 的零基列 3，和第 4 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">17</td>
+<td>IncFIC</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncFIC 的加权分数，来自 stage2 的零基列 4，和第 5 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">18</td>
+<td>IncFII</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncFII 的加权分数，来自 stage2 的零基列 5，和第 6 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">19</td>
+<td>IncHI1</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncHI1 的加权分数，来自 stage2 的零基列 6，和第 7 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td>IncHI2</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncHI2 的加权分数，来自 stage2 的零基列 7，和第 8 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">21</td>
+<td>IncI</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncI 的加权分数，来自 stage2 的零基列 8，和第 9 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">22</td>
+<td>IncK</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncK 的加权分数，来自 stage2 的零基列 9，和第 10 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">23</td>
+<td>IncL</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncL 的加权分数，来自 stage2 的零基列 10，和第 11 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">24</td>
+<td>IncN</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncN 的加权分数，来自 stage2 的零基列 11，和第 12 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">25</td>
+<td>IncP</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncP 的加权分数，来自 stage2 的零基列 12，和第 13 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">26</td>
+<td>IncQ</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncQ 的加权分数，来自 stage2 的零基列 13，和第 14 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">27</td>
+<td>IncR</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncR 的加权分数，来自 stage2 的零基列 14，和第 15 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">28</td>
+<td>IncU</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncU 的加权分数，来自 stage2 的零基列 15，和第 16 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">29</td>
+<td>IncX1</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncX1 的加权分数，来自 stage2 的零基列 16，和第 17 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td>IncX3</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncX3 的加权分数，来自 stage2 的零基列 17，和第 18 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">31</td>
+<td>IncX_other</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncX_other 的加权分数，来自 stage2 的零基列 18，和第 19 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">32</td>
+<td>IncY</td>
+<td>float 或 NA</td>
+<td>全长过门后 IncY 的加权分数，来自 stage2 的零基列 19，和第 20 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">33</td>
+<td>Inc_other</td>
+<td>float 或 NA</td>
+<td>全长过门后 Inc_other 的加权分数，来自 stage2 的零基列 20，和第 21 条阈值配对</td>
+</tr>
+<tr>
+<td style="text-align:right">34</td>
+<td>reason</td>
+<td>str</td>
+<td>单一主要原因或非阻断提示，无原因留空</td>
+</tr>
+<tr>
+<td style="text-align:right">35</td>
+<td>failed_unit_ids</td>
+<td>列表文本</td>
+<td>只列实际失败单位，已知无失败为空字段</td>
+</tr>
+<tr>
+<td style="text-align:right">36</td>
+<td>candidate_labels</td>
+<td>列表文本或 NA</td>
+<td>局部命中但没有成为全长正式标签的候选</td>
+</tr>
+<tr>
+<td style="text-align:right">37</td>
+<td>incomplete_fragment_labels</td>
+<td>列表文本或 NA</td>
+<td>证据不完整时仍可辨认的局部支持，不能当正式标签</td>
+</tr>
+<tr>
+<td style="text-align:right">38</td>
+<td>fragment_support_reason</td>
+<td>str 或 NA</td>
+<td>候选或不完整证据的原因。加权无此原因为空文本，整条为 NA</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s2-14">区别空文本、未知和失败</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>candidate_labels</th>
+<th>incomplete_fragment_labels</th>
+<th>fragment_support_reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>direct 全部</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+</tr>
+<tr>
+<td>加权完整无候选</td>
+<td>空字段</td>
+<td>空字段</td>
+<td>空字段</td>
+</tr>
+<tr>
+<td>加权全长未过门，有局部候选</td>
+<td>候选</td>
+<td>空字段</td>
+<td>full_length_gate_rejected</td>
+</tr>
+<tr>
+<td>加权过门，候选仍低于全长标签阈值</td>
+<td>候选</td>
+<td>空字段</td>
+<td>below_full_length_label_threshold</td>
+</tr>
+<tr>
+<td>incomplete，有局部命中</td>
+<td>NA</td>
+<td>局部标签</td>
+<td>full_length_incomplete</td>
+</tr>
+<tr>
+<td>incomplete，已知无局部命中</td>
+<td>NA</td>
+<td>空字段</td>
+<td>full_length_incomplete</td>
+</tr>
+<tr>
+<td>incomplete，局部证据无法判断</td>
+<td>NA</td>
+<td>NA</td>
+<td>full_length_incomplete</td>
+</tr>
+<tr>
+<td>weighted skipped</td>
+<td>NA</td>
+<td>NA</td>
+<td>空字段</td>
+</tr>
+<tr>
+<td>weighted unscoreable</td>
+<td>NA</td>
+<td>NA</td>
+<td>空字段</td>
+</tr>
+<tr>
+<td>weighted failed</td>
+<td>NA</td>
+<td>NA</td>
+<td>空字段</td>
+</tr>
+</tbody>
+</table></div>
+<p>多标签用半角分号，顺序按主表 13–33 列。候选和不完整标签均不增加正式计数。已知无失败时 failed_unit_ids 是空列表，写成空字段。未知或不适用为 null，表中为 NA。用户原文写 NA 就保留原文。skipped、unscoreable、incomplete、failed 的门控、正式结果、数量全为 NA。</p>
+<p>第 8、9、13–33 列用可精确回读的最短十进制表示汇总后的 binary64，正负零统一写 0，最多 17 位有效数字。不做显示舍入后的二次判定。单次回读核对数值完全相等。独立版本间的特征逐元素容差为 0.0001 加 0.00001 乘参考绝对值，跨版主表适用数值绝对容差 0.0000001，固定特征的七数组和缺失掩码要求相同。这三个独立检验不能替代文件自己的精确回读。</p>
+</section><section id="doc3"><h1 id="s3-0">七个业务与公共模块如何配合安装工具</h1><p>先在终端完整跑一遍第 2 课，再让调试器停在感兴趣的数据出现的位置。调试序列处理时只选 <code>scripts/cli.py</code>，以当前工程根目录为工作目录。使用 WSL 侧已激活的解释器。调试参数从手册的命令中取 <code>step</code> 开始的部分。遇到环境变量占位时，在调试参数里填变量的实际值，保留含空格路径为一个参数。下表给出函数名，断点落在函数体内第一条可执行语句。带 yield 的函数等到调用方索取元素才会进入。</p><div class="tbl"><table><tr><th>场景</th><th>建议先停在这里</th><th>观察对象</th><th>继续前的自测</th></tr><tr><td>全局入口</td><td>cli.py · parse</td><td>argv、action、step</td><td>首次 run 缺 mode 能启动计算吗</td></tr><tr><td>配置与锁</td><td>common.py · config、lock</td><td>原始路径、计划、锁类型</td><td>只读复查能同时进行吗</td></tr><tr><td>step read</td><td>read_sequences.py · iter_records</td><td>path、facts、record</td><td>只看第 2 条能证明整个文件正常吗</td></tr><tr><td>step prepare</td><td>mode_control.py · prepare</td><td>预检和写出的映射行</td><td>一个 A 和另一个 A 怎么区分</td></tr><tr><td>step encode</td><td>encode_ntv3.py · iter_batches</td><td>width、cap、pending</td><td>两个长度落入不同桶时会发生什么</td></tr><tr><td>step predict</td><td>predict_rf.py · validate_features、decide</td><td>n、values、first、second、failed</td><td>gate 为 0 时怎样保存二级概率</td></tr><tr><td>step aggregate</td><td>mode_control.py · aggregate</td><td>映射、索引、行组、预测数组</td><td>一条记录的几段怎么合回一行</td></tr><tr><td>step write</td><td>write_csv.py · format_row、validate_rows</td><td>原对象、表头、序列化和回读</td><td>已知空列表与未知在表里一样吗</td></tr></table></div><h2 id="s3-1">一次调试先回答一个问题</h2><p>1. <a href="../scripts/cli.py" class="">入口</a> 把字符串变成 Namespace，检查动作与参数组合，再让 dispatch 选路径。main 管理退出状态。练习时，read 只预览，prepare 只准备，aggregate 只汇总。自动运行沿同一批函数继续到正式发布。打开 test_management.py 的 MATRIX，先猜 <code>step read --replace</code> 的结果，再看 test_cli_cell 对被禁组合检查退出 2。帮助使用退出 0。</p><p>2. <a href="../scripts/common.py" class="">公共能力</a> 读取配置、校验登记的资产、生成规则摘要。首次运行允许明确参数覆盖本机默认值。恢复须遵守原计划。比较 run.json 的准备段和编码回执，路径移动后原始文件的字节摘要应相同。多读共享，写入排他，冲突立刻报告 40。Progress 估算近期处理速度，分母和工作量用同一单位，阶段改变时重置。采样失败不影响计算。</p><p>3. <a href="../scripts/read_sequences.py" class="">读取</a> 从原始流获取字节。gzip 的摘要覆盖压缩字节。解压后拼接跨行序列，FASTQ 用质量总长度确认记录结束。缺加号或质量长度错误会导致全文件退出。质量字符本身、加号后的说明不参与评分。只预览 Q0 的下标 1 会提前返回 complete_check=false。让生成器自然结束才能取得完整 facts。</p><p>4. <a href="../scripts/mode_control.py" class="">调度</a> 先按原始位置分配身份，再按模式建计划。完整预检后，编码器从原件再次取数据，同步核原件、记录和单位身份。切分坐标存在映射里，片段按需在内存重建。把 T6 第二条的映射和特征索引并排看。缺失单位不能向后借用别人的行。汇总按原序合并，每组最多输出一条用户记录。空任务没有模型组，仍能按映射写表。</p><p>5. <a href="../scripts/encode_ntv3.py" class="">编码</a> 最多取 16 个就绪单位为重排窗口，按补齐长度排序。窗口与模型批量各有限制。宽度向上取到 128 的倍数，长度 128、129 分别得到 128、256。宽度变化即交出前批。预算 1024、宽 256、上限 2 时，若没有显存限制，最多装 2 条。启用显存估计时还扣留 512 MiB 并折算可用长度。cap 最小 1，仍可能资源不足。不要因此把模型错误标成某条记录未命中。</p><p>6. <a href="../scripts/predict_rf.py" class="">预测</a> 先校验摘要、形状、类型、有限值和索引，再按块读特征。第一阶段对 N 个单位计算，第二阶段只取过门的行，返回时按筛选前的全局 <code>feature_index</code> 回填各自的概率行。例中 first=[0.25, 0.75] 且没有失败，则 gate=[0, 1]。第一行二级概率为 21 个 NaN，标签为 21 个 0。第二行若全部有效但低于阈值，内部为 Inc_no_call。若第二行缺失且有隔离失败证据，则保留已知的第一阶段信息，标签改记未知。</p><p>7. <a href="../scripts/write_csv.py" class="">写表</a> 接收 18 键记录，format_row 把一个向量展开成 21 列。交付前按列序和原始记录顺序重读验证。正式运行通常从内存流取得对象，分步写表读取已验证 JSONL。从 write 主动复算时，源目录的明细只供读取。恢复也须先核原明细，不重新汇总。对比同一行原始文本 NA、空列表的空字段与未定义的 NA 时，先确定列类型。</p><h3 id="s3-2">分块以后怎样查回概率</h3><p>下面是受控示例。取 5 行特征，按 3 行一块，一级概率依次为 0.75、0.20、0.50、0.10、0.90。<a href="#predict_rf-L171" class="">第二阶段</a> 只接收过门行。第一块筛完的 <code>ids=[0, 2]</code>，返回值在块内位置 1，对应全局 <code>dest[2]</code>。下一块筛完是 <code>ids=[4]</code>，返回值虽在块内位置 0，仍写入 <code>dest[4]</code>。若特征行 2 出现可隔离故障，查 <code>failures[2]</code>，成功的 0、4 行保留。这个例子只说明回填和失败定位，T6 的实际过门情况另见数据字典。</p><h2 id="s3-3">从一批输入跟踪到磁盘</h2><p>在 encode_batch 里取 B 条同宽序列，补齐宽度 L。tokenizer 关闭特殊标记和二次补齐，返回 input_ids 的形状是 (B,L)。正向和反向互补各进行一次前向计算，最后隐层是 (B,L,1536)。位置掩码排除补齐区域，按真实长度取平均，再把两个方向等权合并为 float32 的 (B,1536)。输入中间真实的 N 与末端人为填充按位置区分。torch.inference_mode 只用于推理。若批次行号依次为 2、0，scatter_window 仍写入目标行 2 和 0。窗口结束前检查漏行、重复位置和非有限值。</p><p class="line">- <a href="https://numpy.org/doc/stable/reference/generated/numpy.load.html" class="">NumPy 数据读取</a> 的 mmap_mode="r" 使特征矩阵按需映射。allow_pickle=False 拒绝对象数组。写矩阵用 open_memmap 保留 NPY 头。概率 NPZ 是多数组容器，读其中一个成员和映射独立 NPY 的内存代价有区别。</p><p class="line">- <a href="https://joblib.readthedocs.io/en/stable/generated/joblib.load.html" class="">joblib 载入</a> 会反序列化对象，必须先确认可信来源与本地摘要。控制脚本不接收直接替换任意权重的命令行参数。NT_V3 的配置、分词器和权重也只从核准的本机目录加载。</p><p class="line">- <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html" class="">随机森林概率接口</a> 对一阶段返回 (B,2)，需核类别顺序。对多输出返回 21 个数组的列表。逐项按 classes_ 找 1 所在列，若该输出只有类别 0 则阳性概率为 0。先前未过门而未计算的二级概率继续为缺失。</p><p class="line">- 预测使用 rf_block 控制每块单位数，编码的 batch_size 控制前向批量。观察第二阶段速度时看通过门控的单位总数。psutil 负责进程指标，nvidia-smi 可用时提供设备信息，采不到的值为 NA。资源数字用于排查运行条件，不能据此评判分类准确性。</p><h2 id="s3-4">单独调试安装器</h2><p>在同一工程根调试 <a href="../tools/model_install.py" class="">tools/model_install.py</a>。不要给业务 cli.py 加安装参数。初次观察可把调试参数设为 <code>--check</code>。需要复现写入或中断时，调试手册的临时 pytest 用例，避免触及个人模型目录。</p><div class="tbl"><table><tr><th>观察时机</th><th>断点或函数</th><th>观察什么</th></tr><tr><td>选参数</td><td>parse、run、inspect</td><td>不带离线选项为 None，裸选项为 True，带路径为字符串。只检查走 inspect，互斥错误在解析时停止</td></tr><tr><td>定义与兼容</td><td>common.config、delivery、runtime_compatibility</td><td>检查整份配置选择、三份文件摘要和固定修订。分发清单只含四个顶层键，内存中的 files 按资产路径生成</td></tr><tr><td>路径与顺序</td><td>describe、common._sources、_parts</td><td>对照资产表和来源，items 下标 0 是阈值，1～7 是 NTv3，8～11 是源码，12、13 是 RF。改变来源键顺序不会改写资产顺序</td></tr><tr><td>只读检查</td><td>inspect、common.registered</td><td>看 gaps、mismatched、registration 和 ready。即使前两个列表为空，本工程未登记仍返回 1</td></tr><tr><td>缺件处置</td><td>install、url_for、download</td><td>7 件 NTv3 和 4 份配套源码都要自备。默认安装缺源码时提示修订 C，不能向 HF 发请求。只有 RF 缺件可按需在线补取</td></tr><tr><td>离线导入</td><td>scan、source_tree、stage</td><td>先看目标缺失列表，再观察独立来源逐件核查。异址目标只缺 stage2.joblib 时，源端仍需核实 13 件</td></tr><tr><td>断流恢复</td><td><a href="../tools/transfer.py" class="">transfer.py</a> 的 _checkpoint、_download、_receive</td><td>比较状态中的 offset、前缀摘要和 ETag，看响应区间能否接续。不能确认时不追加字节</td></tr><tr><td>RF 合并</td><td>download、combine</td><td>最后一卷 verified 仍需按序拼接后再核整件大小和摘要。临时文件通过后才进入候选位置</td></tr><tr><td>登记与业务读取</td><td>commit、common.valid_registration、check_markers、verified_assets</td><td>将事务标记中的尝试编号和请求摘要与成功回执相核。未提交时不能借无关回执启用，提交后清场失败可只读核实</td></tr></table></div><p><b>对照两次检查。</b> 在 <code>test_f01_complete_requires_local_registration</code> 中跟入 <code>check</code>，观察 <code>snapshot</code> 保存的路径、时间和摘要。第一次检查在所有文件与环境合格时仍显示 <code>unregistered</code>、<code>not_ready</code>，并且编码前核验拒绝继续。执行测试内的原地登记后，第二次检查显示 <code>registered</code>、<code>ready</code>。两次检查各自前后的快照都应相同。只读检查不能补写回执。</p><p><b>跟踪本机登记。</b> 在 <code>common.layout_id</code> 观察布局摘要的输入种类。它把主机、系统用户、工程位置与目录标识、分发清单和三个目标目录绑定起来。本工程只认当前布局的有效技术回执。切换到另一工程时可复用本人已有的合格材料，但须分别登记。不要在调试记录中展示原始主机标识、凭据或私人路径。</p><p><b>把登记与文件复查分开。</b> 在 <code>test_recheck_after_registration</code> 中，先登记小样，再观察测试如何用同长内容替换一个文件。加载前的 <code>verified_assets</code> 先核定义、阈值、事务和登记，再按阶段检查所需文件。编码要核对 NTv3 与配套源码，预测要核对 RF 和阈值。旧的成功记录不能证明今天的文件仍然相符。</p><p><b>跟一次真实的本机回环请求。</b> 在 test_loopback_resume 中停在第二次 result 调用处。检查第 22 卷已收字节、上一尝试编号和 local.requests。恢复后应只请求末卷剩下的区间，第三次不传新字节。小文件和模拟服务由测试构造，没有访问真实发布地址。</p><p><b>常见失败。</b> 参数错误先查是否把 <code>--check</code> 与离线混用。配置异常先检查显式路径与三键完整性。依赖版本冲突时检查 <code>mismatched</code>，即使完整性为 complete，也不能开始计算。若缺少自备文件，先核对官方来源、固定修订和相对路径。指定离线来源时，区分目标已有坏件和来源不完整两类错误，均不能靠切换到网络覆盖。最后写回执失败要保留缓存和事务标记，排除磁盘或权限问题后按原命令重试。失败的纯检查不触发修复。</p><h3 id="s3-5">在小文件中看见失败原因</h3><p>在教学版测试的临时目录里复现下面八个拒绝分支。四种来源分别配上“目标已齐”和“目标缺一件”两种状态。</p><div class="bar">Bash<button class="copy">复制命令</button></div><pre><code>python -m pytest -p no:cacheprovider -q \
   tests/test_installer.py::test_fix3_full_source_required</code></pre><div class="tbl"><table><tr><th>合成材料</th><th>先检查什么</th><th>预期</th></tr><tr><td>来源根下只有空的 models/ntv3，或缺整组 vendor/ntv3</td><td>目标合格也要检查独立来源的三个目录</td><td>preflight 阶段拒绝，提示 Missing or unreadable offline directory</td></tr><tr><td>来源中的 vocab.json 被移走</td><td>文件既不存在，也拿不到大小或摘要</td><td>提示 Offline source missing or invalid</td></tr><tr><td>vocab.json 同长改写</td><td>字节数相同，SHA-256 已经不同</td><td>同样提示 Offline source missing or invalid，按清单复核文件内容</td></tr></table></div><p>三类情形的安装返回值均为 1，网络和复制量均为 0，原有登记保留。因为实际拒绝符合断言，pytest 返回 0，显示 8 passed。不要对自己的模型动手制造故障。</p><p>在 <code>test_loopback_resume</code> 中，模拟 RF 第一阶段整件为 23 字节，第二阶段前 21 卷各 44 字节，末卷 22 字节。第一次只接收末卷的一半，故 <code>network_bytes = 23 + 21 × 44 + 11 = 958</code>，状态为 <code>partial</code>。第二次只补 11 字节，<code>resumed_from</code> 指向第一次的 <code>install_id</code>。第三次复用不传新字节，RF 访问状态为 <code>not_attempted</code>。这三次 NTv3 和配套源码都由测试预先备好。实际发行文件的大小以资产表为准。</p><h2 id="s3-6">读懂测试目录的八份 Python 文件</h2><div class="tbl"><table><tr><th>文件</th><th>先读什么</th><th>试着解释哪一个断言</th></tr><tr><td><a href="../tests/conftest.py" class="">conftest.py</a></td><td>导入路径</td><td>为什么解压件不需要另一个工程</td></tr><tr><td><a href="../tests/test_contract.py" class="">test_contract.py</a></td><td>Q0、两种 T6-X、区间划分与标签</td><td>受控门控失败与无命中的空值哪里不同</td></tr><tr><td><a href="../tests/test_management.py" class="">test_management.py</a></td><td>11×13 参数、目录互斥与回滚</td><td>写入失败为何仍能保留用户笔记</td></tr><tr><td><a href="../tests/test_faults.py" class="">test_faults.py</a></td><td>输入变更、摘要与资源故障</td><td>矩阵被改动后只更新摘要为什么不够</td></tr><tr><td><a href="../tests/test_revision.py" class="">test_revision.py</a></td><td>替换、恢复与隔离失败</td><td>只写表的中断恢复为何必须零次调用汇总</td></tr><tr><td><a href="../tests/test_installer.py" class="">test_installer.py</a></td><td>三种离线状态、分卷合并和失败保护</td><td>同址与异址各要核查什么，为什么最后一张回执会影响可用性</td></tr><tr><td><a href="../tests/test_transfer.py" class="">test_transfer.py</a></td><td>回环服务、断点、对象身份与错误处理</td><td>内容长度相同为什么还需要检查摘要和连接条件</td></tr><tr><td><a href="../tests/test_pub_v2.py" class="">test_pub_v2.py</a></td><td>分发字段、来源、技术登记与本机隔离</td><td>完整兼容却未就绪时，还缺少什么证据</td></tr></table></div><p><a href="https://docs.pytest.org/en/stable/how-to/monkeypatch.html" class="">pytest 的 monkeypatch</a> 只在测试作用域替换依赖。tmp_path 为每个用例提供临时位置。parametrize 把相同断言应用于多种输入。raises 里的预期异常发生时，该项测试可以通过。以 forbidden 命名的哨兵意味着走到这里就要失败。学习时看它的安装位置和外层成功断言，不要手工触发来增加调用次数。故障注入仅用于临时测试材料。</p><h2 id="s3-7">自己复查一条结果</h2><p>先记实际运行目录与 run_id。选择主表中的行号，沿 record_map.tsv 找出全部单位，再由 feature_index.tsv 确认矩阵行。把阶段回执、七个数组和用户表放在一起，分开看已通过的门控、相应标签、未计算和明确失败。核签名和摘要时使用 verify。若要看中间对象，在新的练习目录里重做相应 step。原结果留作对照。详见 <a href="#doc4" class="">逐函数示例</a>。</p></section><section id="doc4"><h1>按函数查找</h1><p>展开可看参数、上下游、例子和带行号的源码。临时输入由所属测试构造。安装成功和恢复示例仅针对受控测试材料。标准行号对应相同版本的标准版工作树。conftest.py 只设置当前工程导入位置，没有自定义函数。</p><div class="find"><input type="search" id="query" aria-label="筛选函数" placeholder="输入函数名、模块名或中文关键词"><span id="count"></span></div><h2 id="file1"><a href="../scripts/cli.py" class="">scripts/cli.py</a></h2><details class="fn" style="scroll-margin-top:88px" id="cli-L22" data-find="scripts/cli.py parse(argv=none) 把命令拆成经过约束检查的动作和选项 parse([&#x27;step&#x27;,&#x27;read&#x27;,&#x27;--input&#x27;,&#x27;x.fa&#x27;]) 得到 action=step、step=read；此时不访问文件。 argv 为入口参数序列 main 或解析测试 → command 构造子树 → dispatch 使用结果 argparse.namespace，帮助或组合非法时 systemexit cli-l22"><summary><code>parse(argv=None)</code><small>L22　把命令拆成经过约束检查的动作和选项</small></summary><p>教学版定义 <a href="#cli-L22" class="">L22</a>　函数体 L23　标准版 L17</p><p><b>参数</b>　argv 为入口参数序列</p><p><b>返回与影响</b>　argparse.Namespace，帮助或组合非法时 SystemExit</p><p><b>上下游</b>　main 或解析测试 → command 构造子树 → dispatch 使用结果</p><p><b>示例与预期</b>　parse([&#x27;step&#x27;,&#x27;read&#x27;,&#x27;--input&#x27;,&#x27;x.fa&#x27;]) 得到 action=step、step=read；此时不访问文件。</p><pre class="source"><i>  22  </i>def parse(argv=None):<b>  # 把命令拆成经过约束检查的动作和选项。</b>
 <i>  23  </i>    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)<b>  # 关闭缩写，避免相似参数被误识别。</b>
 <i>  24  </i>    actions = parser.add_subparsers(dest=&quot;action&quot;, required=True)<b>  # 必须先选一级动作，选中的名字写到 action。</b>
